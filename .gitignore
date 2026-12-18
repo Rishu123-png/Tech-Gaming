@@ -25,4 +25,4 @@ yarn-error.log*
 coverage/
 /tmp/
 # Local review captures (key shots are copied to docs/screenshots)
-screenshots/
+/screenshots/
