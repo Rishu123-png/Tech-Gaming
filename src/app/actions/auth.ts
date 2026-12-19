@@ -3,7 +3,9 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SupabaseNotConfiguredError } from "@/lib/supabase/env";
-import { LEGAL_VERSION, DEFAULT_SIGNED_IN_PATH } from "@/lib/account/policy";
+import { DEFAULT_SIGNED_IN_PATH } from "@/lib/account/policy";
+import { getLegalReadiness } from "@/lib/account/legal";
+import type { LegalReadiness } from "@/lib/account/legal-status";
 import {
   fieldErrorsFrom,
   formValues,
@@ -16,7 +18,7 @@ import {
 } from "@/lib/account/validation";
 import { getSiteOrigin } from "@/lib/auth/site";
 import { safeNextPath } from "@/lib/auth/redirect";
-import { messageForAuthError, messageForDbError } from "@/lib/auth/messages";
+import { LEGAL_NOT_READY_MESSAGES, messageForAuthError, messageForDbError } from "@/lib/auth/messages";
 import type { FormState } from "@/lib/auth/form-state";
 
 const NOT_CONFIGURED: FormState = {
@@ -26,6 +28,11 @@ const NOT_CONFIGURED: FormState = {
 
 function errorState(message: string, values?: Record<string, string>): FormState {
   return { status: "error", message, values };
+}
+
+function legalNotReadyState(legal: Exclude<LegalReadiness, { ready: true }>): FormState {
+  if (legal.reason === "not-configured") return NOT_CONFIGURED;
+  return errorState(LEGAL_NOT_READY_MESSAGES[legal.reason]);
 }
 
 /** Keeps only the non-sensitive fields so they can be shown again after an error. */
@@ -51,6 +58,10 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
     throw err;
   }
 
+  // Sign-up is blocked until the owner has published the Terms and Privacy Policy.
+  const legal = await getLegalReadiness();
+  if (!legal.ready) return legalNotReadyState(legal);
+
   const origin = await getSiteOrigin();
   const { data, error } = await supabase.auth.signUp({
     email: input.email,
@@ -61,8 +72,8 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
       data: {
         tg_player_name: input.player_name,
         tg_date_of_birth: input.date_of_birth,
-        tg_terms_version: LEGAL_VERSION,
-        tg_privacy_version: LEGAL_VERSION,
+        tg_terms_version: legal.termsVersion,
+        tg_privacy_version: legal.privacyVersion,
         tg_guardian_consent: input.guardian_consent,
       },
     },
@@ -219,11 +230,14 @@ export async function completeOnboardingAction(_prev: FormState, formData: FormD
     throw err;
   }
 
+  const legal = await getLegalReadiness();
+  if (!legal.ready) return legalNotReadyState(legal);
+
   const { error } = await supabase.rpc("complete_my_onboarding", {
     p_player_name: parsed.data.player_name,
     p_date_of_birth: parsed.data.date_of_birth,
-    p_terms_version: LEGAL_VERSION,
-    p_privacy_version: LEGAL_VERSION,
+    p_terms_version: legal.termsVersion,
+    p_privacy_version: legal.privacyVersion,
     p_guardian_consent: parsed.data.guardian_consent,
   });
   if (error) return errorState(messageForDbError(error.message), keepValues(raw));

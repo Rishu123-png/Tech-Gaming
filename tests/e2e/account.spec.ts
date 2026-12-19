@@ -11,6 +11,9 @@ const PASSWORD = "Strong123";
 
 async function resetMock(request: APIRequestContext) {
   await request.post(`${MOCK}/__reset`);
+  // Each test starts with the legal documents PUBLISHED (test fixture), as the owner would have done.
+  // The "paused" test switches this off to prove sign-up is blocked while only drafts exist.
+  await request.post(`${MOCK}/__set-legal`, { data: { published: true } });
 }
 
 async function latestToken(request: APIRequestContext, email: string, type: string): Promise<string> {
@@ -58,6 +61,15 @@ test.describe("sign-up and verification", () => {
     expect(await invalid.count()).toBeGreaterThanOrEqual(5);
     await expect(page.getByText("Accept the Terms & Conditions to continue.")).toBeVisible();
     await expect(page).toHaveURL(/\/signup$/);
+  });
+
+  test("sign-up is paused while only the DRAFT legal placeholders exist, and nothing can be created", async ({ page, request }) => {
+    await request.post(`${MOCK}/__set-legal`, { data: { published: false } });
+    await page.goto("/signup");
+    await expect(page.getByText(/Sign-up is paused until our Terms and Privacy Policy are published/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
+    await expect(page.locator("input[name=email]")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "View Terms" })).toBeVisible();
   });
 
   test("under-13 applicants are refused with a clear message", async ({ page }) => {

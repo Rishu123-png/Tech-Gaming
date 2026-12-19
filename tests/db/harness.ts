@@ -110,13 +110,30 @@ export async function createAuthUser(
   return res.rows[0].id as string;
 }
 
-/** Standard onboarding metadata for a signup, using the current legal versions. */
+/**
+ * TEST-ONLY legal fixture. Not legal text. Inserted as a PUBLISHED, current version for
+ * the test database only, the way the owner would publish a reviewed version.
+ */
+export const TEST_LEGAL_VERSION = "test-legal-2026-12";
+
+/** Publishes the TEST fixture as the current Terms and Privacy versions (owner context). */
+export async function publishTestLegalVersions(q: (sql: string, params?: unknown[]) => Promise<pg.QueryResult>): Promise<void> {
+  await q("update public.legal_document_versions set is_current = false where is_current");
+  await q(
+    `insert into public.legal_document_versions (document_type, version, title, status, is_current, published_at)
+     values ('terms', $1, 'TEST fixture: Terms (not legal text)', 'published', true, now()),
+            ('privacy', $1, 'TEST fixture: Privacy (not legal text)', 'published', true, now())`,
+    [TEST_LEGAL_VERSION],
+  );
+}
+
+/** Standard onboarding metadata for a signup, using the current (published, test) legal versions. */
 export function onboardingMeta(name: string, dob: string, guardian = false): Record<string, unknown> {
   return {
     tg_player_name: name,
     tg_date_of_birth: dob,
-    tg_terms_version: "draft-2026-12",
-    tg_privacy_version: "draft-2026-12",
+    tg_terms_version: TEST_LEGAL_VERSION,
+    tg_privacy_version: TEST_LEGAL_VERSION,
     tg_guardian_consent: guardian,
   };
 }

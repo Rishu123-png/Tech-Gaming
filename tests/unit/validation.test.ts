@@ -15,7 +15,8 @@ import {
   signUpSchema,
   uidSchema,
 } from "@/lib/account/validation";
-import { LEGAL_VERSION, MIN_AGE_YEARS, GUARDIAN_CONSENT_AGE } from "@/lib/account/policy";
+import { MIN_AGE_YEARS, GUARDIAN_CONSENT_AGE } from "@/lib/account/policy";
+import { legalReadiness, type LegalVersionRow } from "@/lib/account/legal-status";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { messageForAuthError, messageForDbError } from "@/lib/auth/messages";
 
@@ -148,11 +149,10 @@ describe("sign-up and legal acceptance", () => {
     if (r.success) assert.equal(r.data.email, "player@example.com");
   });
 
-  it("ties the app to the current draft legal version", () => {
-    assert.equal(LEGAL_VERSION, "draft-2026-12");
+  it("the draft legal placeholder is labelled DRAFT and is not current in the seed", () => {
     const seed = readFileSync(join(process.cwd(), "supabase/migrations/20261218100300_legal_draft_versions.sql"), "utf8");
-    assert.ok(seed.includes(`'${LEGAL_VERSION}'`));
     assert.match(seed, /DRAFT/);
+    assert.match(seed, /'draft', false, null/);
   });
 });
 
@@ -189,5 +189,51 @@ describe("error messages", () => {
     assert.equal(messageForAuthError("Invalid login credentials"), "Email or password is incorrect.");
     assert.match(messageForAuthError("User already registered"), /already exists/);
     assert.match(messageForAuthError("anything", "over_email_send_rate_limit"), /wait/);
+  });
+});
+
+describe("legal readiness (sign-up gate)", () => {
+  const row = (over: Partial<LegalVersionRow>): LegalVersionRow => ({
+    document_type: "terms",
+    version: "v1",
+    title: "Terms",
+    status: "published",
+    is_current: true,
+    ...over,
+  });
+
+  it("is NOT ready while only draft placeholders exist", () => {
+    const r = legalReadiness([
+      row({ status: "draft", is_current: false, title: "DRAFT — Terms" }),
+      row({ document_type: "privacy", status: "draft", is_current: false, title: "DRAFT — Privacy" }),
+    ]);
+    assert.deepEqual(r, { ready: false, reason: "not-published" });
+  });
+
+  it("is NOT ready if a draft is marked current", () => {
+    const r = legalReadiness([row({ status: "draft" }), row({ document_type: "privacy" })]);
+    assert.deepEqual(r, { ready: false, reason: "not-published" });
+  });
+
+  it("is NOT ready if only one document is published", () => {
+    assert.deepEqual(legalReadiness([row({})]), { ready: false, reason: "not-published" });
+  });
+
+  it("is NOT ready for a published version that is not current", () => {
+    const r = legalReadiness([row({ is_current: false }), row({ document_type: "privacy", is_current: false })]);
+    assert.deepEqual(r, { ready: false, reason: "not-published" });
+  });
+
+  it("is ready only when both current versions are published, and returns those versions", () => {
+    const r = legalReadiness([
+      row({ version: "terms-2027-01" }),
+      row({ document_type: "privacy", version: "privacy-2027-01" }),
+    ]);
+    assert.deepEqual(r, { ready: true, termsVersion: "terms-2027-01", privacyVersion: "privacy-2027-01" });
+  });
+
+  it("a retired version is never treated as current", () => {
+    const r = legalReadiness([row({ status: "retired" }), row({ document_type: "privacy" })]);
+    assert.equal(r.ready, false);
   });
 });

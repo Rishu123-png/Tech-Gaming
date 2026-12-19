@@ -162,15 +162,13 @@ export function SignUpForm() {
               I accept the{" "}
               <Link href="/terms" className={legalLinkClass}>
                 Terms &amp; Conditions
-              </Link>{" "}
-              <span className="text-muted">(draft)</span>
+              </Link>
             </CheckField>
             <CheckField name="acknowledge_privacy" error={errors.acknowledge_privacy} defaultChecked={values.acknowledge_privacy === "on"}>
               I have read the{" "}
               <Link href="/privacy" className={legalLinkClass}>
                 Privacy Policy
-              </Link>{" "}
-              <span className="text-muted">(draft)</span>
+              </Link>
             </CheckField>
             <CheckField name="guardian_consent" error={errors.guardian_consent} defaultChecked={values.guardian_consent === "on"}>
               If I am under {GUARDIAN_CONSENT_AGE}, a parent or legal guardian has read these terms and agrees to them on my behalf.
@@ -300,15 +298,13 @@ export function OnboardingForm({ suggestedName }: { suggestedName: string }) {
               I accept the{" "}
               <Link href="/terms" className={legalLinkClass}>
                 Terms &amp; Conditions
-              </Link>{" "}
-              <span className="text-muted">(draft)</span>
+              </Link>
             </CheckField>
             <CheckField name="acknowledge_privacy" error={errors.acknowledge_privacy} defaultChecked={values.acknowledge_privacy === "on"}>
               I have read the{" "}
               <Link href="/privacy" className={legalLinkClass}>
                 Privacy Policy
-              </Link>{" "}
-              <span className="text-muted">(draft)</span>
+              </Link>
             </CheckField>
             <CheckField name="guardian_consent" error={errors.guardian_consent} defaultChecked={values.guardian_consent === "on"}>
               If I am under {GUARDIAN_CONSENT_AGE}, a parent or legal guardian has read these terms and agrees to them on my behalf.

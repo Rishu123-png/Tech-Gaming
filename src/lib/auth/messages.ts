@@ -18,11 +18,17 @@ const DB_MESSAGES: Record<string, string> = {
   INVALID_DATE_OF_BIRTH: "Enter a valid date of birth.",
   AGE_NOT_ELIGIBLE: "You must be old enough to create an account to continue.",
   GUARDIAN_CONSENT_REQUIRED: "A parent or guardian must agree before this account can be completed.",
-  TERMS_VERSION_NOT_CURRENT: "Our Terms have been updated. Refresh the page and accept the current version.",
-  PRIVACY_VERSION_NOT_CURRENT: "Our Privacy Policy has been updated. Refresh the page and acknowledge the current version.",
+  TERMS_VERSION_NOT_CURRENT: "Our Terms have changed since this page loaded. Refresh the page and try again.",
+  PRIVACY_VERSION_NOT_CURRENT: "Our Privacy Policy has changed since this page loaded. Refresh the page and try again.",
   ONBOARDING_ALREADY_COMPLETE: "Your account is already set up.",
   NOT_AUTHENTICATED: "Your session has ended. Log in again to continue.",
 };
+
+/** Shown when sign-up or onboarding cannot proceed because the legal documents are not published. */
+export const LEGAL_NOT_READY_MESSAGES = {
+  "not-published": "Sign-up is paused until our Terms and Privacy Policy are published. Please check back soon.",
+  unavailable: "We could not check our current Terms right now. Please try again shortly.",
+} as const;
 
 export function messageForDbError(message: string | undefined | null): string {
   if (message) {

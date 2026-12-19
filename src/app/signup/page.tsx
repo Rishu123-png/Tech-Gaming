@@ -5,6 +5,9 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { SignUpForm } from "@/components/auth/forms";
 import { getPlayerState } from "@/lib/auth/state";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getLegalReadiness } from "@/lib/account/legal";
+import { LegalPaused } from "@/components/auth/LegalPaused";
+import { LEGAL_NOT_READY_MESSAGES } from "@/lib/auth/messages";
 
 export const metadata: Metadata = {
   title: "Sign Up",
@@ -13,11 +16,16 @@ export const metadata: Metadata = {
 
 export default async function SignupPage() {
   await connection();
+  let legalPaused: string | null = null;
   if (isSupabaseConfigured()) {
     const state = await getPlayerState();
     if (state.status === "ready") redirect("/dashboard");
     if (state.status === "onboarding") redirect("/onboarding");
     if (state.status === "unverified") redirect("/verify-email");
+
+    // Sign-up stays closed until the owner publishes the Terms and Privacy Policy.
+    const legal = await getLegalReadiness();
+    if (!legal.ready && legal.reason !== "not-configured") legalPaused = LEGAL_NOT_READY_MESSAGES[legal.reason];
   }
 
   return (
@@ -42,7 +50,7 @@ export default async function SignupPage() {
         </ul>
       }
     >
-      <SignUpForm />
+      {legalPaused ? <LegalPaused message={legalPaused} /> : <SignUpForm />}
     </AuthShell>
   );
 }

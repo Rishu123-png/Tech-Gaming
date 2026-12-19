@@ -1,7 +1,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type pg from "pg";
-import { asRole, createAuthUser, freshDatabase, onboardingMeta } from "./harness";
+import { asRole, createAuthUser, freshDatabase, onboardingMeta, publishTestLegalVersions } from "./harness";
 
 /**
  * Permanent Player IDs (TG-XXXXXX) and the Free Fire UID workflow.
@@ -38,6 +38,7 @@ async function expectFail(p: Promise<unknown>, pattern: RegExp) {
 before(async () => {
   client = await freshDatabase();
   const q = (sql: string, params?: unknown[]) => client.query(sql, params);
+  await publishTestLegalVersions(q);
   alice = await createAuthUser(q, { email: "a@test.invalid", meta: onboardingMeta("Alice", "1998-05-01") });
   bob = await createAuthUser(q, { email: "b@test.invalid", meta: onboardingMeta("Bob", "1999-02-10") });
   carol = await createAuthUser(q, { email: "c@test.invalid", meta: onboardingMeta("Carol", "1995-04-04") });

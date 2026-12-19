@@ -112,14 +112,31 @@ describe("migrations", () => {
     }
   });
 
-  it("seeds the draft legal versions as the current versions", async () => {
+  it("seeds the draft legal versions as NON-current placeholders (drafts cannot be accepted)", async () => {
     const { rows } = await client.query<{ document_type: string; status: string; is_current: boolean }>(
       "select document_type, status, is_current from public.legal_document_versions order by document_type",
     );
     assert.deepEqual(rows.map((r) => r.document_type), ["privacy", "terms"]);
     for (const r of rows) {
       assert.equal(r.status, "draft", "legal seeds must be labelled as drafts");
-      assert.equal(r.is_current, true);
+      assert.equal(r.is_current, false, "a draft must never be marked current");
     }
+  });
+
+  it("applies the publication-gate and RLS auto-enable hardening migrations in order", () => {
+    const names = migrationFiles().map((f) => f.split("/").pop());
+    assert.ok(names.includes("20261218100400_publish_gated_legal_versions.sql"));
+    assert.ok(names.includes("20261218100500_harden_rls_auto_enable.sql"));
+    assert.deepEqual(names, [...names].sort(), "migrations must run in filename order");
+  });
+
+  it("enforces at the database level that a current legal version must be published", async () => {
+    await assert.rejects(
+      client.query(
+        `insert into public.legal_document_versions (document_type, version, title, status, is_current)
+         values ('terms', 'sneaky-draft-2026', 'Sneaky draft marked current', 'draft', true)`,
+      ),
+      /legal_current_must_be_published/,
+    );
   });
 });

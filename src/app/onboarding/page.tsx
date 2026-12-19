@@ -4,6 +4,9 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { OnboardingForm } from "@/components/auth/forms";
 import { getPlayerState } from "@/lib/auth/state";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getLegalReadiness } from "@/lib/account/legal";
+import { LegalPaused } from "@/components/auth/LegalPaused";
+import { LEGAL_NOT_READY_MESSAGES } from "@/lib/auth/messages";
 
 export const metadata: Metadata = {
   title: "Complete your account",
@@ -36,13 +39,21 @@ export default async function OnboardingPage() {
     );
   }
 
+  let legalPaused: string | null = null;
+  if (state.status === "onboarding") {
+    const legal = await getLegalReadiness();
+    if (!legal.ready && legal.reason !== "not-configured") legalPaused = LEGAL_NOT_READY_MESSAGES[legal.reason];
+  }
+
   return (
     <AuthShell
       eyebrow="Final step"
       title="Set up your player account"
       description="Confirm your player details and accept the terms. You only need to do this once."
     >
-      {state.status === "onboarding" ? (
+      {state.status === "onboarding" && legalPaused ? (
+        <LegalPaused message={legalPaused} />
+      ) : state.status === "onboarding" ? (
         <OnboardingForm suggestedName={suggestedName} />
       ) : (
         <p className="text-[15px] text-mist">We could not load your account. Please try again shortly.</p>

@@ -1,11 +1,11 @@
 /**
  * Account policy constants shared by the UI and the server.
  * The database (migrations) is authoritative: these values must match it.
- *   - LEGAL_VERSION must match the `is_current` rows in legal_document_versions.
+ *   - Terms/Privacy versions are read from the database at request time (see legal.ts).
+ *     A version is only usable once it is PUBLISHED and marked current.
  *   - Age thresholds must match apply_onboarding().
- * DRAFT values: the owner must confirm the age rules and legal texts before launch.
+ * DRAFT values: the owner must confirm the age rules before launch.
  */
-export const LEGAL_VERSION = "draft-2026-12";
 
 export const MIN_AGE_YEARS = 13;
 export const GUARDIAN_CONSENT_AGE = 18;

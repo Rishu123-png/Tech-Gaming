@@ -1,7 +1,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type pg from "pg";
-import { asRole, createAuthUser, freshDatabase, onboardingMeta } from "./harness";
+import { asRole, createAuthUser, freshDatabase, inRollback, onboardingMeta, publishTestLegalVersions, TEST_LEGAL_VERSION } from "./harness";
 
 /**
  * Row Level Security and privilege tests.
@@ -27,6 +27,7 @@ async function expectFail(p: Promise<unknown>, pattern: RegExp) {
 before(async () => {
   client = await freshDatabase();
   const q = (sql: string, params?: unknown[]) => client.query(sql, params);
+  await publishTestLegalVersions(q);
 
   ids.alice = await createAuthUser(q, { email: "alice@test.invalid", meta: onboardingMeta("Alice Test", "1998-05-01") });
   ids.bob = await createAuthUser(q, { email: "bob@test.invalid", meta: onboardingMeta("Bob Test", "1999-02-10") });
@@ -251,8 +252,8 @@ describe("terms acceptance and onboarding", () => {
       (await q("select document_type, document_version, guardian_consent_confirmed, accepted_at from public.terms_acceptances order by document_type")).rows,
     );
     assert.deepEqual(rows.map((r) => [r.document_type, r.document_version]), [
-      ["privacy", "draft-2026-12"],
-      ["terms", "draft-2026-12"],
+      ["privacy", "test-legal-2026-12"],
+      ["terms", "test-legal-2026-12"],
     ]);
     assert.ok(rows[0].accepted_at instanceof Date);
   });
@@ -267,7 +268,7 @@ describe("terms acceptance and onboarding", () => {
   it("acceptance records cannot be written by clients", async () => {
     await expectFail(
       asRole(client, { role: "authenticated", uid: ids.carol }, (q) =>
-        q(`insert into public.terms_acceptances (user_id, document_type, document_version) values (auth.uid(), 'terms', 'draft-2026-12')`),
+        q(`insert into public.terms_acceptances (user_id, document_type, document_version) values (auth.uid(), 'terms', 'test-legal-2026-12')`),
       ),
       /permission denied for table terms_acceptances/,
     );
@@ -281,7 +282,7 @@ describe("terms acceptance and onboarding", () => {
   it("a Google-style player cannot complete onboarding with a stale terms version", async () => {
     await expectFail(
       asRole(client, { role: "authenticated", uid: ids.carol }, (q) =>
-        q("select public.complete_my_onboarding('Carol Test', '1995-04-04', 'draft-2020-01', 'draft-2026-12', false)"),
+        q("select public.complete_my_onboarding('Carol Test', '1995-04-04', 'draft-2020-01', 'test-legal-2026-12', false)"),
       ),
       /TERMS_VERSION_NOT_CURRENT/,
     );
@@ -290,7 +291,7 @@ describe("terms acceptance and onboarding", () => {
   it("a Google-style player cannot complete onboarding with an unknown privacy version", async () => {
     await expectFail(
       asRole(client, { role: "authenticated", uid: ids.carol }, (q) =>
-        q("select public.complete_my_onboarding('Carol Test', '1995-04-04', 'draft-2026-12', 'made-up', false)"),
+        q("select public.complete_my_onboarding('Carol Test', '1995-04-04', 'test-legal-2026-12', 'made-up', false)"),
       ),
       /PRIVACY_VERSION_NOT_CURRENT/,
     );
@@ -299,7 +300,7 @@ describe("terms acceptance and onboarding", () => {
   it("a Google-style player completes onboarding with the current versions, and both acceptances are recorded", async () => {
     // Verified inside the transaction; asRole then rolls back so the probe leaves no data behind.
     const inside = await asRole(client, { role: "authenticated", uid: ids.carol }, async (q) => {
-      await q("select public.complete_my_onboarding('Carol Test', '1995-04-04', 'draft-2026-12', 'draft-2026-12', false)");
+      await q("select public.complete_my_onboarding('Carol Test', '1995-04-04', 'test-legal-2026-12', 'test-legal-2026-12', false)");
       const p = await q("select player_name, onboarding_completed_at from public.profiles where id = auth.uid()");
       const a = await q("select count(*)::int as n from public.terms_acceptances where user_id = auth.uid()");
       return { profile: p.rows[0], acceptances: a.rows[0].n };
@@ -315,11 +316,11 @@ describe("terms acceptance and onboarding", () => {
   it("onboarding cannot be completed twice", async () => {
     // Complete Carol for real (owner context) so the second attempt hits the guard.
     await client.query(
-      "select public.apply_onboarding($1, 'Carol Test', '1995-04-04', 'draft-2026-12', 'draft-2026-12', false)",
+      "select public.apply_onboarding($1, 'Carol Test', '1995-04-04', 'test-legal-2026-12', 'test-legal-2026-12', false)",
       [ids.carol],
     );
     await expectFail(
-      client.query("select public.apply_onboarding($1, 'Carol Test', '1995-04-04', 'draft-2026-12', 'draft-2026-12', false)", [ids.carol]),
+      client.query("select public.apply_onboarding($1, 'Carol Test', '1995-04-04', 'test-legal-2026-12', 'test-legal-2026-12', false)", [ids.carol]),
       /ONBOARDING_ALREADY_COMPLETE/,
     );
   });
@@ -327,7 +328,7 @@ describe("terms acceptance and onboarding", () => {
   it("client roles cannot call the internal onboarding function for another user", async () => {
     await expectFail(
       asRole(client, { role: "authenticated", uid: ids.alice }, (q) =>
-        q("select public.apply_onboarding($1, 'Hijack', '1990-01-01', 'draft-2026-12', 'draft-2026-12', false)", [ids.bob]),
+        q("select public.apply_onboarding($1, 'Hijack', '1990-01-01', 'test-legal-2026-12', 'test-legal-2026-12', false)", [ids.bob]),
       ),
       /permission denied for function apply_onboarding/,
     );
@@ -455,4 +456,106 @@ describe("anonymous access to private tables", () => {
       );
     });
   }
+});
+
+describe("legal publication gate", () => {
+  it("a signup with the DRAFT terms placeholder is refused and creates no account", async () => {
+    await expectFail(
+      client.query(
+        "insert into auth.users (email, raw_user_meta_data) values ('draftsignup@test.invalid', $1::jsonb)",
+        [JSON.stringify({ ...onboardingMeta("Draft Signup", "1995-01-01"), tg_terms_version: "draft-2026-12" })],
+      ),
+      /TERMS_VERSION_NOT_CURRENT/,
+    );
+    const res = await client.query("select count(*)::int as n from auth.users where email = 'draftsignup@test.invalid'");
+    assert.equal(res.rows[0].n, 0);
+  });
+
+  it("a signup with the DRAFT privacy placeholder is refused", async () => {
+    await expectFail(
+      client.query(
+        "insert into auth.users (email, raw_user_meta_data) values ('draftprivacy@test.invalid', $1::jsonb)",
+        [JSON.stringify({ ...onboardingMeta("Draft Privacy", "1995-01-01"), tg_privacy_version: "draft-2026-12" })],
+      ),
+      /PRIVACY_VERSION_NOT_CURRENT/,
+    );
+  });
+
+  it("a player cannot complete onboarding with the DRAFT versions, and stays incomplete", async () => {
+    const id = await createAuthUser(client.query.bind(client), { email: "draftplayer@test.invalid", meta: { provider: "google" } });
+    await expectFail(
+      asRole(client, { role: "authenticated", uid: id }, (q) =>
+        q("select public.complete_my_onboarding('Draft Player', '1995-04-04', 'draft-2026-12', 'draft-2026-12', false)"),
+      ),
+      /TERMS_VERSION_NOT_CURRENT/,
+    );
+    const res = await client.query("select onboarding_completed_at from public.profiles where id = $1", [id]);
+    assert.equal(res.rows[0].onboarding_completed_at, null);
+  });
+
+  it("defence in depth: even without the constraint, apply_onboarding refuses a current DRAFT", async () => {
+    await inRollback(client, async (q) => {
+      await q("alter table public.legal_document_versions drop constraint legal_current_must_be_published");
+      // Clear the published terms as current first, so the rogue draft can take the single current slot.
+      await q("update public.legal_document_versions set is_current = false where document_type = 'terms' and version = $1", [TEST_LEGAL_VERSION]);
+      await q(
+        `insert into public.legal_document_versions (document_type, version, title, status, is_current)
+         values ('terms', 'rogue-draft-2026', 'Rogue draft', 'draft', true)`,
+      );
+      const id = await createAuthUser(q, { email: "roguedraft@test.invalid", meta: { provider: "google" } });
+      await expectFail(
+        q("select public.apply_onboarding($1, 'Rogue', '1995-04-04', 'rogue-draft-2026', $2, false)", [id, TEST_LEGAL_VERSION]),
+        /TERMS_VERSION_NOT_CURRENT/,
+      );
+    });
+  });
+
+  it("the published version's title cannot be edited, even by the owner", async () => {
+    await expectFail(
+      inRollback(client, (q) =>
+        q("update public.legal_document_versions set title = 'Rewritten after acceptance' where document_type = 'terms'"),
+      ),
+      /PUBLISHED_LEGAL_VERSION_IMMUTABLE/,
+    );
+  });
+
+  it("a published version cannot be deleted", async () => {
+    await expectFail(
+      inRollback(client, (q) => q("delete from public.legal_document_versions where document_type = 'privacy'")),
+      /PUBLISHED_LEGAL_VERSION_IMMUTABLE/,
+    );
+  });
+
+  it("a retired version stops accepting new acceptances, while existing acceptance history remains", async () => {
+    await inRollback(client, async (q) => {
+      await q("update public.legal_document_versions set status = 'retired', is_current = false where document_type = 'terms'");
+      const id = await createAuthUser(q, { email: "retiree@test.invalid", meta: { provider: "google" } });
+      await expectFail(
+        q("select public.apply_onboarding($1, 'Retiree', '1995-04-04', $2, $2, false)", [id, TEST_LEGAL_VERSION]),
+        /TERMS_VERSION_NOT_CURRENT/,
+      );
+    });
+    const kept = await client.query("select count(*)::int as n from public.terms_acceptances where document_version = $1", [TEST_LEGAL_VERSION]);
+    assert.ok(kept.rows[0].n > 0, "acceptance history must survive");
+  });
+
+  it("clients cannot publish, edit or delete legal versions", async () => {
+    await expectFail(
+      asRole(client, { role: "authenticated", uid: ids.alice }, (q) =>
+        q("insert into public.legal_document_versions (document_type, version, title, status, is_current, published_at) values ('terms', 'self-made', 'Self made', 'published', true, now())"),
+      ),
+      /permission denied for table legal_document_versions/,
+    );
+    await expectFail(
+      asRole(client, { role: "authenticated", uid: ids.alice }, (q) => q("update public.legal_document_versions set title = 'x'")),
+      /permission denied for table legal_document_versions/,
+    );
+  });
+
+  it("anonymous visitors can read the legal versions the sign-up gate needs", async () => {
+    const rows = await asRole(client, { role: "anon" }, async (q) =>
+      (await q("select document_type, status, is_current from public.legal_document_versions where is_current")).rows,
+    );
+    assert.deepEqual(rows.map((r) => [r.document_type, r.status]).sort(), [["privacy", "published"], ["terms", "published"]]);
+  });
 });

@@ -20,7 +20,21 @@ const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 /** @type {Map<string, any[]>} */ const mailbox = new Map(); // email -> [{type, token_hash}]
 /** @type {Map<string, string>} */ const tokens = new Map(); // access token -> user id
 
-const LEGAL = new Set(["draft-2026-12"]);
+// Mirrors the database rule: only PUBLISHED, current versions are accepted. Drafts never are.
+// The published fixture is TEST-ONLY and is not legal text. Tests publish it with /__set-legal.
+const PUBLISHED_TEST_VERSION = "test-legal-2026-12";
+let legalPublished = false;
+const legalAccepts = (v) => legalPublished && v === PUBLISHED_TEST_VERSION;
+function legalRows() {
+  const drafts = [
+    { document_type: "terms", version: "draft-2026-12", title: "DRAFT — Terms & Conditions (placeholder pending owner review)", status: "draft", is_current: false, published_at: null },
+    { document_type: "privacy", version: "draft-2026-12", title: "DRAFT — Privacy Policy (placeholder pending owner review)", status: "draft", is_current: false, published_at: null },
+  ];
+  const published = legalPublished
+    ? ["terms", "privacy"].map((t) => ({ document_type: t, version: PUBLISHED_TEST_VERSION, title: `TEST fixture: ${t} (not legal text)`, status: "published", is_current: true, published_at: "2026-12-01T00:00:00Z" }))
+    : [];
+  return [...drafts, ...published];
+}
 const pid = () => `TG-${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
 
 function jwtFor(userId) {
@@ -101,7 +115,12 @@ const server = createServer(async (req, res) => {
   }
   if (p === "/__reset" && req.method === "POST") {
     users.clear(); profiles.clear(); uidRequests.clear(); acceptances.clear(); mailbox.clear(); tokens.clear();
+    legalPublished = false;
     return sendJson(res, 200, { ok: true });
+  }
+  if (p === "/__set-legal" && req.method === "POST") {
+    legalPublished = Boolean(body.published);
+    return sendJson(res, 200, { published: legalPublished });
   }
   if (p === "/__seed-incomplete" && req.method === "POST") {
     // A Google-style account: verified, no onboarding metadata.
@@ -125,7 +144,7 @@ const server = createServer(async (req, res) => {
     users.set(id, user);
     // Mirror the database trigger: onboarding metadata must be valid, or the signup is refused.
     if (meta.tg_terms_version) {
-      if (!LEGAL.has(meta.tg_terms_version) || !LEGAL.has(meta.tg_privacy_version)) {
+      if (!legalAccepts(meta.tg_terms_version) || !legalAccepts(meta.tg_privacy_version)) {
         users.delete(id);
         return authError(res, 400, "unexpected_failure", "Database error saving new user: TERMS_VERSION_NOT_CURRENT");
       }
@@ -244,6 +263,11 @@ const server = createServer(async (req, res) => {
       const rows = caller ? (uidRequests.get(caller.id) ?? []).slice().reverse() : [];
       return sendJson(res, 200, rows);
     }
+    if (table === "legal_document_versions" && req.method === "GET") {
+      const want = matchEq(url.searchParams, "is_current");
+      const rows = legalRows();
+      return sendJson(res, 200, want === null ? rows : rows.filter((r) => String(r.is_current) === want));
+    }
     if (["registrations", "team_members"].includes(table) && req.method === "GET") {
       return sendJson(res, 200, []);
     }
@@ -258,7 +282,8 @@ function handleRpc(name, body, caller, res) {
   const fail = (msg) => sendJson(res, 400, { code: "P0001", message: msg, details: null, hint: null });
   if (name === "complete_my_onboarding") {
     if (row.onboarding_completed_at) return fail("ONBOARDING_ALREADY_COMPLETE");
-    if (!LEGAL.has(body.p_terms_version) || !LEGAL.has(body.p_privacy_version)) return fail("TERMS_VERSION_NOT_CURRENT");
+    if (!legalAccepts(body.p_terms_version)) return fail("TERMS_VERSION_NOT_CURRENT");
+    if (!legalAccepts(body.p_privacy_version)) return fail("PRIVACY_VERSION_NOT_CURRENT");
     const age = ageYears(body.p_date_of_birth);
     if (age < 13) return fail("AGE_NOT_ELIGIBLE");
     if (age < 18 && !body.p_guardian_consent) return fail("GUARDIAN_CONSENT_REQUIRED");
