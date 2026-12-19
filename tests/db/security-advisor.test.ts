@@ -89,12 +89,13 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
     assert.deepEqual(rows.map((r) => r.sig), []);
   });
 
-  it("trigger functions are not callable through the API by any client role", async () => {
+  it("trigger functions are not callable through the API by any role, including service_role", async () => {
     const { rows } = await client.query<{ sig: string }>(
       `select p.oid::regprocedure::text as sig
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public' and p.proname in ('profiles_fill_email_verified', 'sync_profile_email_verified', 'sync_player_directory')
-          and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))`,
+          and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')
+               or has_function_privilege('service_role', p.oid, 'execute'))`,
     );
     assert.deepEqual(rows.map((r) => r.sig), []);
   });

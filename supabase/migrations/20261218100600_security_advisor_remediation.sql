@@ -26,6 +26,9 @@
 -- Nothing here disables or changes an existing event trigger.
 -- ---------------------------------------------------------------------------
 
+-- Atomic: the whole file commits or nothing does. If any statement fails, the database is unchanged.
+begin;
+
 -- ---------------------------------------------------------------------------
 -- 1. Verification mirror on profiles (written only by the auth sync, never by clients).
 -- ---------------------------------------------------------------------------
@@ -41,6 +44,49 @@ update public.profiles p
 -- Column grants keep clients from writing it. Make that explicit so a future grant is not widened by mistake.
 revoke update (email_verified_at) on public.profiles from anon, authenticated;
 revoke insert (email_verified_at) on public.profiles from anon, authenticated;
+
+-- Defence in depth: the profile guard also rejects client changes to the mirror, so a widened grant
+-- still cannot change it. This re-declares guard_profile_update from migration 100100 with one added check.
+-- The auth sync below runs as the function owner, so current_user is not anon/authenticated and it passes.
+create or replace function public.guard_profile_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if new.id is distinct from old.id then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'id';
+    end if;
+    if new.public_id is distinct from old.public_id then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'public_id';
+    end if;
+    if new.role is distinct from old.role then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'role';
+    end if;
+    if new.account_status is distinct from old.account_status then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'account_status';
+    end if;
+    if new.free_fire_uid is distinct from old.free_fire_uid then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'free_fire_uid';
+    end if;
+    if new.date_of_birth is distinct from old.date_of_birth then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'date_of_birth';
+    end if;
+    if new.onboarding_completed_at is distinct from old.onboarding_completed_at then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'onboarding_completed_at';
+    end if;
+    if new.created_at is distinct from old.created_at then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'created_at';
+    end if;
+    if new.email_verified_at is distinct from old.email_verified_at then
+      raise exception 'FIELD_NOT_EDITABLE' using detail = 'email_verified_at';
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
 
 -- A new profile starts with the verification state already on its auth user.
 create or replace function public.profiles_fill_email_verified()
@@ -217,6 +263,10 @@ grant execute on function public.current_player_is_verified() to authenticated;
 grant execute on function public.is_admin() to authenticated;
 
 -- Trigger functions are never called through the API. Revoke every client-facing grant.
-revoke execute on function public.profiles_fill_email_verified() from public, anon, authenticated;
-revoke execute on function public.sync_profile_email_verified() from public, anon, authenticated;
-revoke execute on function public.sync_player_directory() from public, anon, authenticated;
+-- service_role also receives EXECUTE from the default privileges on new functions, so it is revoked here too.
+-- Triggers fire without an EXECUTE check, so the sync keeps working.
+revoke execute on function public.profiles_fill_email_verified() from public, anon, authenticated, service_role;
+revoke execute on function public.sync_profile_email_verified() from public, anon, authenticated, service_role;
+revoke execute on function public.sync_player_directory() from public, anon, authenticated, service_role;
+
+commit;

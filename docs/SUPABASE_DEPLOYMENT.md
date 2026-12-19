@@ -51,9 +51,7 @@ select p.oid::regprocedure as fn, p.prosecdef as security_definer,
 - If it exists and an event trigger runs it, migration `20261218100500` removes EXECUTE from `public`, `anon` and `authenticated`. It does **not** drop or disable the event trigger. Local testing (`tests/db/rls-auto-enable.test.ts`) confirmed that the trigger still enables RLS on new tables after the revoke.
 - Do not drop the event trigger or edit the function body without first reviewing its source (the `pg_get_functiondef` output) and agreeing the change.
 
-## 2. Apply migration 7 (after owner approval)
-
-Migrations 1–6 are already applied. Apply **only** `20261218100600_security_advisor_remediation.sql`.
+### 2.0 Migration history (for reference)
 
 | # | File | Status | Purpose |
 |---|------|--------|---------|
@@ -65,55 +63,97 @@ Migrations 1–6 are already applied. Apply **only** `20261218100600_security_ad
 | 6 | `20261218100500_harden_rls_auto_enable.sql` | applied (owner-reported) | Removes client EXECUTE from `rls_auto_enable()` if it exists |
 | 7 | `20261218100600_security_advisor_remediation.sql` | **pending** | Public view becomes SECURITY INVOKER over a narrow `player_directory` table; helpers become SECURITY INVOKER; verification mirror on `profiles`; explicit EXECUTE grants. See `docs/SECURITY_ADVISOR.md` |
 
-How to apply migration 7:
-- **SQL Editor:** paste the whole file and run it once. If any statement fails, stop, report the error, and do not re-run the file without review.
-- **Supabase CLI:** not used yet. The repository has no `supabase/config.toml`. Do not use `supabase db push` until the migration history is reconciled, because it could try to re-run 1–6.
+## 2. Production runbook for migration 7 (`20261218100600`)
 
-What migration 7 adds to the hosted project:
-- a new table `public.player_directory`, a new column `public.profiles.email_verified_at`;
-- three new triggers: `profiles_fill_email_verified` (BEFORE INSERT on `profiles`), `sync_profile_email_verified` (AFTER INSERT OR UPDATE OF `email_confirmed_at` on `auth.users`), `profiles_sync_player_directory` (AFTER INSERT/UPDATE/DELETE on `profiles`);
-- it recreates the view `public_player_profiles`;
-- it changes three functions to SECURITY INVOKER and revokes EXECUTE on several others.
+**Status of the hosted project (owner-reported, checked by the owner on the live project):**
+- migrations 1–6 applied;
+- migration 7 **not** applied; `profiles.email_verified_at` absent; `player_directory` absent;
+- `public.public_player_profiles` is `security_invoker=false` and reads `profiles`;
+- `is_admin`, `current_player_is_verified` and the three RPCs are SECURITY DEFINER as the repo describes;
+- Security Advisor: 1 ERROR, 5 WARN.
 
-It does not disable or modify `on_auth_user_created`, any event trigger, or `rls_auto_enable()`.
+The assistant that prepared this runbook **did not query the hosted project** and did not change it. Every hosted statement above is the owner's.
 
-Before applying: export the pre-flight output and record it, so the state before the change is on file.
+**Reviewed file (exact bytes to apply):**
+```
+b3470ad6eeecc4038de69f14d158c53154e74d15cb5261893af515b494e09291  supabase/migrations/20261218100600_security_advisor_remediation.sql
+862b8c38ccfe8510c160a6076cd180fee8e7a0a0fb18ce504cc537edf0b6b45e  docs/sql/rollback-20261218100600.sql
+```
+Confirm with `sha256sum` on the file you will paste. If the hash differs, stop: the file is not the reviewed version.
 
-## 3. Post-apply verification (read-only)
+### 2.1 Preconditions
+- Repository at commit `2303b3c` or later on `arena/2327ea08-tech-gaming`, with the file hashes above.
+- A backup taken by the owner, in the owner's own session, just before the change. Use the Supabase dashboard backup or a point-in-time restore point, or run `pg_dump` with the owner's own credentials. Record the time. The assistant does not take or hold backups.
+- Someone available to run the smoke tests in section 2.6.
+- Expected effect on locks: brief `ACCESS EXCLUSIVE` locks on `public.profiles` (adding a column and creating triggers) and on the view. Expect seconds on a small table. Run in a quiet period.
 
+### 2.2 Pre-flight (read-only; record every output)
+Run the section 1 queries, then these as well:
+```sql
+-- Migration 7 must not be present yet. Expected: 0 rows.
+select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'email_verified_at';
+select to_regclass('public.player_directory');                       -- expected: null
+
+-- The migration role must be able to read auth.users (the new fill trigger reads it). Expected: a number.
+select count(*) from auth.users;
+
+-- Row counts that the apply must not change (profiles), and the expected directory size (eligible profiles).
+select count(*) as profiles from public.profiles;
+select count(*) as eligible from public.profiles where account_status = 'active' and onboarding_completed_at is not null;
+
+-- Definitions to keep for the rollback reference (copy the output into the change record).
+select pg_get_functiondef('public.current_player_is_verified()'::regprocedure);
+select pg_get_functiondef('public.is_admin()'::regprocedure);
+select pg_get_viewdef('public.public_player_profiles'::regclass, true);
+select evtname, evtenabled from pg_event_trigger order by evtname;
+```
+Stop if the migration 7 objects already exist, if `auth.users` cannot be read, or if the event-trigger list is different from what you expected.
+
+### 2.3 Apply (once)
+1. Open the file `supabase/migrations/20261218100600_security_advisor_remediation.sql` and check its hash.
+2. Paste the **whole file** into the SQL Editor and run it once.
+3. The file is one transaction (`begin` … `commit`). If any statement fails, the whole change is rolled back and the database is unchanged. Report the error. **Do not re-run the file without review.**
+
+The file is written so that a second run changes nothing (this was tested locally). It is still meant to be applied **once**. Record it as applied in the change log, not in a migration table, since the project has no migration history.
+
+### 2.4 Post-apply verification (read-only)
 ```sql
 -- Migration 7 objects present
 select column_name from information_schema.columns
  where table_schema = 'public' and table_name = 'profiles' and column_name = 'email_verified_at';   -- 1 row
-select to_regclass('public.player_directory') is not null as directory_exists;                   -- true
+select to_regclass('public.player_directory') is not null as directory_exists;                    -- true
 
 -- View is SECURITY INVOKER
-select relname, reloptions from pg_class where relname = 'public_player_profiles';                -- {security_invoker=true}
+select relname, reloptions from pg_class where relname = 'public_player_profiles';                 -- {security_invoker=true}
 
--- The four auth/profile triggers exist
+-- The four auth/profile triggers exist, and on_auth_user_created is still there
 select c.relname as table_name, t.tgname from pg_trigger t join pg_class c on c.oid = t.tgrelid
  where not t.tgisinternal
    and t.tgname in ('on_auth_user_created','sync_profile_email_verified','profiles_fill_email_verified','profiles_sync_player_directory')
- order by 2;                                                                                       -- 4 rows
+ order by 2;                                                                                        -- 4 rows
 
 -- Event triggers unchanged from the pre-flight output
-select evtname, evtenabled from pg_event_trigger order by evtname;                                 -- same as before
+select evtname, evtenabled from pg_event_trigger order by evtname;                                  -- identical to pre-flight
 
--- Definer functions: only the three client RPCs are client-executable
+-- SECURITY DEFINER functions: client EXECUTE only for the three RPCs; no anon; no service_role on triggers
 select p.oid::regprocedure as fn, p.prosecdef,
        has_function_privilege('anon', p.oid, 'execute') as anon_exec,
-       has_function_privilege('authenticated', p.oid, 'execute') as auth_exec
+       has_function_privilege('authenticated', p.oid, 'execute') as auth_exec,
+       has_function_privilege('service_role', p.oid, 'execute') as service_exec
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
  where n.nspname = 'public' and p.prosecdef
  order by 1;
--- expected: anon_exec false everywhere; auth_exec true only for set_my_free_fire_uid, request_free_fire_uid_change, complete_my_onboarding
+-- expected: anon_exec false everywhere; auth_exec true only for set_my_free_fire_uid, request_free_fire_uid_change,
+-- complete_my_onboarding; the three *_email_verified / sync_player_directory functions: all false
 
--- player_directory column grants: only the three public columns, for anon and authenticated
+-- Helpers are now SECURITY INVOKER
+select proname, prosecdef from pg_proc where proname in ('is_admin','current_player_is_verified') order by 1;   -- both false
+
+-- player_directory: only the three public columns, for anon and authenticated
 select grantee, column_name from information_schema.column_privileges
  where table_schema = 'public' and table_name = 'player_directory' and privilege_type = 'SELECT'
    and grantee in ('anon', 'authenticated')
- order by 1, 2;
--- expected: anon and authenticated each have free_fire_ign, player_name, public_id only
+ order by 1, 2;                                                                                      -- 6 rows: 3 columns x 2 roles
 
 -- Directory is exactly the active, onboarded profiles
 select
@@ -122,26 +162,51 @@ select
                        where p.id = d.id and p.account_status = 'active' and p.onboarding_completed_at is not null)) as extra_rows,
   (select count(*) from public.profiles p
     where p.account_status = 'active' and p.onboarding_completed_at is not null
-      and not exists (select 1 from public.player_directory d where d.id = p.id)) as missing_rows;
--- expected: 0 and 0
+      and not exists (select 1 from public.player_directory d where d.id = p.id)) as missing_rows;     -- 0 and 0
 
 -- Verification mirror matches auth.users
 select count(*) as mismatched from public.profiles p join auth.users u on u.id = p.id
- where p.email_verified_at is distinct from u.email_confirmed_at;                                  -- 0
+ where p.email_verified_at is distinct from u.email_confirmed_at;                                   -- 0
 
--- Legal state: unchanged by migration 7
+-- Profile count unchanged from pre-flight
+select count(*) as profiles from public.profiles;                                                   -- same as 2.2
+
+-- Legal state unchanged by migration 7 (the rows you saw before)
 select document_type, version, status, is_current from public.legal_document_versions order by 1;
--- expected before publication: 2 rows, both status 'draft', both is_current = false
 
-select count(*) from information_schema.tables where table_schema = 'public';
--- expected: 11 base tables (10 core + player_directory) plus 1 view = 12 rows
-
+-- RLS on every public table
 select relname, relrowsecurity from pg_class
- where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1;
--- expected: relrowsecurity = true for every table
+ where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1;                         -- true for every table (11 base tables)
 ```
+Then run the **Security Advisor** (Supabase dashboard → Advisors → Security). Expected: **0 ERROR**, and **3 WARN**: `complete_my_onboarding`, `request_free_fire_uid_change`, `set_my_free_fire_uid` (kept SECURITY DEFINER on purpose; see `docs/SECURITY_ADVISOR.md`). The 7 `auth_rls_initplan` items are performance lints and may still appear.
 
-Then run the advisor (Supabase dashboard → Advisors → Security). Expected: no ERROR, and only the three intentional WARN items for the client RPCs. The `auth_rls_initplan` performance warnings may remain.
+### 2.5 Decision point
+- **All checks in 2.4 as expected and the smoke tests pass:** done. Record the change.
+- **Any check in 2.4 unexpected:** stop and report. Do not apply further changes. Decide between investigation and rollback (2.7).
+
+### 2.6 Smoke test (test accounts only, after the change)
+1. Sign in as an existing verified player: the dashboard opens and their own profile shows.
+2. Anonymous visit: the leaderboard / public player list loads and shows only active, onboarded players, with Player ID, name and IGN.
+3. A player who is suspended, or who has not finished onboarding, does not appear on the public list.
+4. Free Fire UID: a player with no UID can set it once; a second change creates a pending request and does not change the UID.
+5. Sign-up with a new test email: the profile is created and the verification email link still works (the mirror is updated when the email is confirmed).
+
+Email delivery and Google sign-in are not tested from this environment. Test them on the live project with test accounts before relying on them.
+
+### 2.7 Rollback (only with owner approval)
+Use this if the verification in 2.4 fails and cannot be fixed by a small follow-up, or if the smoke test in 2.6 shows that sign-in, onboarding, or the public list is broken.
+
+1. Take a backup, or confirm the one from 2.1 is still good.
+2. Run `docs/sql/rollback-20261218100600.sql` **once**, in the SQL Editor, as one script. It is a single transaction. Its file hash is in the table above.
+3. Re-run the section 1 pre-flight queries and compare them with the recorded outputs. They should match the 2.2 state (no `player_directory`, no `email_verified_at`, `reloptions` null).
+
+**Effect of the rollback:**
+- The Security Advisor ERROR returns (`public_player_profiles` is owner-rights again), and the five WARN items return. This is the state before the remediation.
+- `player_directory` and `profiles.email_verified_at` are removed. Neither holds source data: the directory is derived from `profiles`, and the mirror is a copy of `auth.users.email_confirmed_at`. Migration 7 can be applied again later to rebuild both.
+- No `profiles`, `auth.users`, legal, or acceptance data is removed.
+- Locally, the rollback was verified to restore the exact pre-migration catalog (functions, view, triggers, grants, RLS, policies), using a fingerprint comparison. That check ran on a local replica, not on the hosted project.
+
+Rollback is the owner's decision. The assistant does not run it.
 
 ## 4. Publish the Terms and Privacy Policy (owner action, after legal review)
 
