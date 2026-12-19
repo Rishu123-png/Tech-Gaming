@@ -1,0 +1,52 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { OnboardingForm } from "@/components/auth/forms";
+import { getPlayerState } from "@/lib/auth/state";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = {
+  title: "Complete your account",
+  robots: { index: false, follow: false },
+};
+
+/**
+ * Finishes onboarding for accounts created without email/password signup data
+ * (for example, Google sign-in). Acceptance is recorded by the database function.
+ */
+export default async function OnboardingPage() {
+  const state = await getPlayerState();
+  if (state.status === "signed-out" || state.status === "not-configured") redirect("/login?next=/onboarding");
+  if (state.status === "unverified") redirect("/verify-email");
+  if (state.status === "ready") redirect("/dashboard");
+
+  let suggestedName = "";
+  if (state.status === "onboarding") {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase.auth.getUser();
+    const meta = (data.user?.user_metadata ?? {}) as { full_name?: string; name?: string };
+    suggestedName = (meta.full_name ?? meta.name ?? "").replace(/[^A-Za-z0-9 ._-]/g, "").trim().slice(0, 32);
+  }
+
+  if (state.status === "suspended") {
+    return (
+      <AuthShell eyebrow="Account status" title="Account suspended" description="This account cannot be used right now. Contact TECH GAMER support for help.">
+        <p className="text-[15px] text-mist">Your Player ID is {state.profile.public_id}.</p>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell
+      eyebrow="Final step"
+      title="Set up your player account"
+      description="Confirm your player details and accept the terms. You only need to do this once."
+    >
+      {state.status === "onboarding" ? (
+        <OnboardingForm suggestedName={suggestedName} />
+      ) : (
+        <p className="text-[15px] text-mist">We could not load your account. Please try again shortly.</p>
+      )}
+    </AuthShell>
+  );
+}

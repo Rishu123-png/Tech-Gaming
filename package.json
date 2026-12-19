@@ -2,13 +2,19 @@
   "name": "tech-gamer",
   "version": "0.1.0",
   "private": true,
-  "description": "TECH GAMER — Free Fire tournament and esports platform (frontend).",
+  "description": "TECH GAMER \u2014 Free Fire tournament and esports platform (frontend).",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --import tsx --test tests/unit/*.test.ts",
+    "test:db": "node --import tsx --test --test-concurrency=1 tests/db/*.test.ts",
+    "test": "npm run test:unit && npm run test:db",
+    "db:check": "node --import tsx --test --test-concurrency=1 tests/db/migrations.test.ts",
+    "build:e2e": "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=e2e-test-anon-key SITE_URL=http://localhost:3100 next build",
+    "test:e2e": "playwright test"
   },
   "engines": {
     "node": ">=20.9.0"
@@ -16,20 +22,28 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource/barlow-condensed": "^5.3.1",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
     "lucide-react": "^1.94.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "pg": "^8.23.1",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }
 }
