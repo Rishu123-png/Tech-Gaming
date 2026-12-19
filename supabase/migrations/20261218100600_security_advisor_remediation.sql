@@ -41,7 +41,9 @@ update public.profiles p
  where u.id = p.id
    and p.email_verified_at is distinct from u.email_confirmed_at;
 
--- Column grants keep clients from writing it. Make that explicit so a future grant is not widened by mistake.
+-- Clients cannot write this column today: migration 100200 revokes all table privileges and grants UPDATE only on
+-- the editable profile columns. These column REVOKEs have no effect while that holds. They record the intent, so a
+-- future grant is not widened by mistake. A widened table-level grant is still rejected by the guard trigger below.
 revoke update (email_verified_at) on public.profiles from anon, authenticated;
 revoke insert (email_verified_at) on public.profiles from anon, authenticated;
 

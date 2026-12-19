@@ -16,7 +16,7 @@ import {
   signUpSchema,
   emailSchema,
 } from "@/lib/account/validation";
-import { buildAuthCallbackUrl, getSiteOrigin } from "@/lib/auth/site";
+import { buildAuthCallbackUrl, getSiteOrigin, SiteOriginError } from "@/lib/auth/site";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { LEGAL_NOT_READY_MESSAGES, messageForAuthError, messageForDbError } from "@/lib/auth/messages";
 import type { FormState } from "@/lib/auth/form-state";
@@ -28,6 +28,25 @@ const NOT_CONFIGURED: FormState = {
 
 function errorState(message: string, values?: Record<string, string>): FormState {
   return { status: "error", message, values };
+}
+
+const SITE_LINK_UNAVAILABLE = "Sign-in links are temporarily unavailable. Please try again later.";
+
+/**
+ * Returns the public origin for auth links, or null when it is not configured.
+ * A missing or invalid production SITE_URL fails closed. The user sees a generic message, and the server logs
+ * only the fixed, non-secret policy message (never the configured value or environment details).
+ */
+async function siteOriginOrNull(): Promise<string | null> {
+  try {
+    return await getSiteOrigin();
+  } catch (err) {
+    if (err instanceof SiteOriginError) {
+      console.error(`[auth] ${err.message}`);
+      return null;
+    }
+    throw err;
+  }
 }
 
 function legalNotReadyState(legal: Exclude<LegalReadiness, { ready: true }>): FormState {
@@ -62,7 +81,8 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   const legal = await getLegalReadiness();
   if (!legal.ready) return legalNotReadyState(legal);
 
-  const origin = await getSiteOrigin();
+  const origin = await siteOriginOrNull();
+  if (!origin) return errorState(SITE_LINK_UNAVAILABLE);
   const { data, error } = await supabase.auth.signUp({
     email: input.email,
     password: input.password,
@@ -127,7 +147,8 @@ export async function signInWithGoogleAction(_prev: FormState, formData: FormDat
     throw err;
   }
 
-  const origin = await getSiteOrigin();
+  const origin = await siteOriginOrNull();
+  if (!origin) return errorState(SITE_LINK_UNAVAILABLE);
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: buildAuthCallbackUrl(origin, next) },
@@ -153,7 +174,8 @@ export async function forgotPasswordAction(_prev: FormState, formData: FormData)
     throw err;
   }
 
-  const origin = await getSiteOrigin();
+  const origin = await siteOriginOrNull();
+  if (!origin) return errorState(SITE_LINK_UNAVAILABLE);
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
     redirectTo: buildAuthCallbackUrl(origin, "/reset-password"),
   });
@@ -205,7 +227,8 @@ export async function resendVerificationAction(_prev: FormState, formData: FormD
     throw err;
   }
 
-  const origin = await getSiteOrigin();
+  const origin = await siteOriginOrNull();
+  if (!origin) return errorState(SITE_LINK_UNAVAILABLE);
   const { error } = await supabase.auth.resend({
     type: "signup",
     email: parsed.data,

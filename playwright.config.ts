@@ -46,6 +46,9 @@ export default defineConfig({
       url: `http://localhost:${APP_PORT}/login`,
       reuseExistingServer: false,
       timeout: 120_000,
+      // Runtime value (not only the build): the production origin policy requires an HTTPS SITE_URL.
+      // The mock Supabase server does not validate redirect URLs, so this only satisfies the policy under test.
+      env: { SITE_URL: "https://tech-gaming-three.vercel.app" },
       stdout: "ignore",
       stderr: "pipe",
     },
