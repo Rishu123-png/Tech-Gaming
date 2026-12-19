@@ -2,15 +2,18 @@ import Link from "next/link";
 import { ArrowRight, Coins, Trophy, Users, CalendarDays } from "lucide-react";
 import { DemoBadge, FormatBadge, StatusBadge } from "@/components/ui/Badge";
 import { cn } from "@/lib/cn";
-import type { Tournament } from "@/data/demo";
+import type { Tournament, TournamentStatus } from "@/data/demo";
 
-const ctaByStatus = {
-  upcoming: { label: "Register", href: "/signup" },
-  live: { label: "View live", href: "/tournaments" },
-  completed: { label: "View results", href: "/tournaments" },
-} as const;
+const ctaByStatus: Record<TournamentStatus, string> = {
+  upcoming: "Register",
+  live: "View details",
+  completed: "View details",
+};
 
-/** Standard tournament card. `compact` renders a dense row for category lists. */
+/**
+ * Tournament card. The whole card is a link to its detail page (stretched link),
+ * and the registration CTA sits above it so it stays independently clickable.
+ */
 export function TournamentCard({
   tournament,
   variant = "default",
@@ -20,19 +23,25 @@ export function TournamentCard({
   variant?: "default" | "compact";
   className?: string;
 }) {
+  const detailHref = `/tournaments/${tournament.id}`;
   const cta = ctaByStatus[tournament.status];
+  const registerHref = "/signup";
 
   if (variant === "compact") {
     return (
-      <Link
-        href={cta.href}
+      <div
         className={cn(
-          "group flex items-center justify-between gap-4 rounded-md border border-line bg-panel px-4 py-4 transition-colors duration-200 hover:border-line-strong hover:bg-panel-raised",
+          "card-interactive group relative flex items-center justify-between gap-4 rounded-md border border-line bg-panel px-4 py-4 hover:bg-panel-raised",
           className,
         )}
       >
         <div className="min-w-0">
-          <p className="font-display text-xl font-bold uppercase leading-tight [overflow-wrap:anywhere]">{tournament.title}</p>
+          <Link
+            href={detailHref}
+            className="font-display text-xl font-bold uppercase leading-tight [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-md focus-visible:outline-none"
+          >
+            {tournament.title}
+          </Link>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-mist">
             <span>{tournament.format}</span>
             <span aria-hidden className="text-line-strong">/</span>
@@ -41,9 +50,9 @@ export function TournamentCard({
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <StatusBadge status={tournament.status} />
-          <ArrowRight aria-hidden className="size-4 text-muted transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-blue" />
+          <ArrowRight aria-hidden className="size-4 text-muted transition-transform duration-300 group-hover:translate-x-1 group-hover:text-blue" />
         </div>
-      </Link>
+      </div>
     );
   }
 
@@ -52,7 +61,7 @@ export function TournamentCard({
   return (
     <article
       className={cn(
-        "group flex h-full flex-col rounded-lg border border-line bg-panel p-5 shadow-card transition-colors duration-200 hover:border-line-strong sm:p-6",
+        "card-interactive group relative flex h-full flex-col rounded-lg border border-line bg-panel p-5 shadow-card sm:p-6",
         className,
       )}
     >
@@ -64,8 +73,13 @@ export function TournamentCard({
         <DemoBadge className="hidden sm:inline-flex" />
       </div>
 
-      <h3 className="mt-5 font-display text-3xl leading-[0.98] font-extrabold uppercase sm:text-4xl">
-        {tournament.title}
+      <h3 className="mt-5 font-display text-3xl leading-[0.98] font-extrabold uppercase [overflow-wrap:anywhere] sm:text-4xl">
+        <Link
+          href={detailHref}
+          className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
+        >
+          {tournament.title}
+        </Link>
       </h3>
 
       <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-5">
@@ -113,18 +127,20 @@ export function TournamentCard({
             aria-valuemax={tournament.slots.total}
             aria-valuenow={tournament.slots.filled}
           >
-            <div className="h-full rounded-full bg-gradient-to-r from-purple to-blue" style={{ width: `${filledPct}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-purple to-blue transition-[width] duration-700 ease-out" style={{ width: `${filledPct}%` }} />
           </div>
         </div>
       ) : null}
 
-      <Link
-        href={cta.href}
-        className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-md bg-purple px-5 font-display text-base font-bold uppercase tracking-wide text-white transition-colors duration-200 hover:bg-purple-hover focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-blue sm:mt-auto"
-      >
-        {cta.label}
-        <ArrowRight aria-hidden className="size-5 transition-transform duration-200 group-hover:translate-x-0.5" />
-      </Link>
+      <div className="mt-6 flex flex-col gap-2 sm:mt-auto sm:pt-6">
+        <Link
+          href={tournament.status === "upcoming" ? registerHref : detailHref}
+          className="relative z-10 inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-md bg-purple px-5 font-display text-base font-bold uppercase tracking-wide text-white transition-[background-color,transform] duration-200 hover:bg-purple-hover active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-blue"
+        >
+          {cta}
+          <ArrowRight aria-hidden className="size-5 transition-transform duration-300 group-hover:translate-x-1" />
+        </Link>
+      </div>
     </article>
   );
 }

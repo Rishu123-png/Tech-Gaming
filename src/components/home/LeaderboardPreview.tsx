@@ -27,7 +27,7 @@ export function LeaderboardPreview() {
               <ArrowRight aria-hidden className="size-5 transition-transform duration-200 group-hover:translate-x-1" />
             </Link>
           </div>
-          <LeaderboardTable entries={demoLeaderboard} />
+          <LeaderboardTable entries={demoLeaderboard} caption="Solo standings" />
         </div>
       </Container>
     </section>

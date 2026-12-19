@@ -32,10 +32,23 @@ public/images/          Original hero artwork (no third-party Free Fire artwork)
 | Route | Status |
 | --- | --- |
 | `/` | Homepage (complete) |
-| `/tournaments` | Placeholder with demo listings |
-| `/leaderboard` | Placeholder with demo standings |
-| `/rules`, `/about`, `/terms`, `/privacy`, `/contact` | Placeholders — no invented content |
+| `/tournaments` | Filterable hub (status + Solo/Squad), demo data |
+| `/tournaments/[id]` | Tournament detail pages (statically generated; unknown IDs 404) |
+| `/leaderboard` | Solo / Squad tabs, animated points, mobile cards (`?mode=squad`) |
+| `/rules` | Structured Solo & Squad rules, FAQ accordion, draft notice |
+| `/about` | Platform purpose, pillars and planned modules |
+| `/terms`, `/privacy`, `/contact` | Placeholders — no invented legal text or contact details |
 | `/login`, `/signup` | Placeholders — no authentication yet |
+
+## Motion & interaction (Milestone 2)
+
+- Route transitions: `src/app/template.tsx` (re-mounts per navigation).
+- Scroll reveal: `components/motion/Reveal.tsx` (IntersectionObserver; never hides above-the-fold content).
+- Animated numbers: `components/motion/AnimatedNumber.tsx` (leaderboard points).
+- Accessible tabs / accordion: `components/ui/Tabs.tsx`, `components/ui/Accordion.tsx`.
+- Skeletons and empty states: `components/ui/Skeleton.tsx`, `components/ui/EmptyState.tsx`, `loading.tsx` routes.
+- Premium card hover (`card-interactive` utility), ambient drift lighting, mobile menu open/close transition.
+- `prefers-reduced-motion` disables all animation and reveal motion.
 
 ## Scripts
 

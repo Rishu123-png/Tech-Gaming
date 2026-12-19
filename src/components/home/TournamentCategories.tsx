@@ -4,6 +4,7 @@ import { Container } from "@/components/ui/Container";
 import { DemoBadge } from "@/components/ui/Badge";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { TournamentCard } from "@/components/tournaments/TournamentCard";
+import { Reveal } from "@/components/motion/Reveal";
 import { demoTournaments, type TournamentStatus } from "@/data/demo";
 import { cn } from "@/lib/cn";
 
@@ -31,14 +32,14 @@ export function TournamentCategories() {
         />
 
         <div className="mt-10 grid grid-cols-1 gap-5 md:mt-12 lg:grid-cols-3 lg:gap-6">
-          {categories.map((cat) => {
-            const items = demoTournaments.filter((t) => t.status === cat.status);
+          {categories.map((cat, catIndex) => {
+            const items = demoTournaments.filter((t) => t.status === cat.status).slice(0, 2);
             const Icon = cat.icon;
             return (
+              <Reveal key={cat.status} delay={catIndex * 120} className="h-full">
               <section
-                key={cat.status}
                 aria-labelledby={`cat-${cat.status}`}
-                className="flex flex-col rounded-lg border border-line bg-panel p-5 sm:p-6"
+                className="flex h-full flex-col rounded-lg border border-line bg-panel p-5 sm:p-6"
               >
                 <header className="flex items-start gap-4 border-b border-line pb-5">
                   <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-md bg-ink", cat.tone)}>
@@ -57,6 +58,7 @@ export function TournamentCategories() {
                   ))}
                 </div>
               </section>
+              </Reveal>
             );
           })}
         </div>

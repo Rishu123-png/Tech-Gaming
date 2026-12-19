@@ -25,8 +25,7 @@ export function SiteHeader() {
     setOpen(false);
   }
 
-  // Close on Escape and lock background scroll while the mobile menu is open.
-
+  // Escape closes the menu; background scroll is locked while it is open.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -39,7 +38,7 @@ export function SiteHeader() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-ink/95 backdrop-blur-sm supports-[backdrop-filter]:bg-ink/85">
+    <header className="sticky top-0 z-50 border-b border-line bg-ink">
       <Container as="nav" className="flex h-16 items-center justify-between gap-4 md:h-[72px]" aria-label="Main">
         <Logo />
 
@@ -52,8 +51,9 @@ export function SiteHeader() {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative inline-flex min-h-11 items-center px-4 font-display text-base font-bold uppercase tracking-wide transition-colors hover:text-paper",
-                    active ? "text-paper after:absolute after:inset-x-4 after:bottom-1 after:h-0.5 after:bg-purple" : "text-mist",
+                    "relative inline-flex min-h-11 items-center px-4 font-display text-base font-bold uppercase tracking-wide transition-colors duration-200 hover:text-paper",
+                    "after:absolute after:inset-x-4 after:bottom-1 after:h-0.5 after:origin-left after:bg-purple after:transition-transform after:duration-300 after:ease-out",
+                    active ? "text-paper after:scale-x-100" : "text-mist after:scale-x-0 hover:after:scale-x-100 hover:after:bg-line-strong",
                   )}
                 >
                   {item.label}
@@ -78,51 +78,64 @@ export function SiteHeader() {
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? "Close menu" : "Open menu"}
-          className="inline-flex size-12 items-center justify-center rounded-md border border-line-strong bg-panel text-paper transition-colors hover:border-blue hover:text-blue md:hidden"
+          className="inline-flex size-12 items-center justify-center rounded-md border border-line-strong bg-panel text-paper transition-[color,border-color,transform] duration-200 hover:border-blue hover:text-blue active:scale-95 md:hidden"
         >
-          {open ? <X aria-hidden className="size-6" /> : <Menu aria-hidden className="size-6" />}
+          <span className="relative block size-6">
+            <Menu aria-hidden className={cn("absolute inset-0 size-6 transition-[opacity,transform] duration-300", open ? "scale-75 opacity-0" : "opacity-100")} />
+            <X aria-hidden className={cn("absolute inset-0 size-6 transition-[opacity,transform] duration-300", open ? "opacity-100" : "scale-75 opacity-0")} />
+          </span>
         </button>
       </Container>
 
-      {open ? (
-        <div
-          id="mobile-menu"
-          className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto overscroll-contain bg-ink md:hidden"
-        >
-          <Container className="flex min-h-full flex-col py-6">
-            <ul className="flex flex-col divide-y divide-line border-y border-line">
-              {primaryNav.map((item, i) => {
-                const active = isActive(pathname, item.href);
-                return (
-                  <li key={item.href} className="animate-fade-up" style={{ animationDelay: `${i * 50}ms` }}>
-                    <Link
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "flex min-h-14 items-center justify-between font-display text-3xl font-extrabold uppercase tracking-wide",
-                        active ? "text-purple-soft" : "text-paper",
-                      )}
-                    >
-                      {item.label}
-                      <span aria-hidden className={cn("size-2 rounded-full", active ? "bg-purple" : "bg-transparent")} />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+      {/* Mobile menu stays mounted so opening and closing can animate; `inert` removes it from the tab order when closed. */}
+      <div
+        id="mobile-menu"
+        inert={!open}
+        className={cn(
+          "fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto overscroll-contain bg-ink transition-[opacity,visibility] duration-300 ease-out md:hidden",
+          open ? "visible opacity-100" : "invisible opacity-0",
+        )}
+      >
+        <Container className="flex min-h-full flex-col py-6">
+          <ul className="flex flex-col divide-y divide-line border-y border-line">
+            {primaryNav.map((item, i) => {
+              const active = isActive(pathname, item.href);
+              return (
+                <li
+                  key={item.href}
+                  className={cn("transition-[opacity,transform] duration-300 ease-out", open ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0")}
+                  style={{ transitionDelay: open ? `${80 + i * 50}ms` : "0ms" }}
+                >
+                  <Link
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "group flex min-h-14 items-center justify-between font-display text-3xl font-extrabold uppercase tracking-wide transition-colors duration-200",
+                      active ? "text-purple-soft" : "text-paper hover:text-blue",
+                    )}
+                  >
+                    {item.label}
+                    <span aria-hidden className={cn("size-2 rounded-full transition-colors", active ? "bg-purple" : "bg-transparent group-hover:bg-blue")} />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
 
-            <div className="mt-auto flex flex-col gap-3 pt-8 pb-4">
-              <Link href="/signup" className={buttonClasses("primary", "lg", "w-full")}>
-                Sign Up
-              </Link>
-              <Link href="/login" className={buttonClasses("secondary", "lg", "w-full")}>
-                Login
-              </Link>
-              <p className="pt-3 text-center text-sm text-muted">Free entry · Solo & Squad formats</p>
-            </div>
-          </Container>
-        </div>
-      ) : null}
+          <div
+            className={cn("mt-auto flex flex-col gap-3 pt-8 pb-4 transition-[opacity,transform] duration-300 ease-out", open ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0")}
+            style={{ transitionDelay: open ? "300ms" : "0ms" }}
+          >
+            <Link href="/signup" className={buttonClasses("primary", "lg", "w-full")}>
+              Sign Up
+            </Link>
+            <Link href="/login" className={buttonClasses("secondary", "lg", "w-full")}>
+              Login
+            </Link>
+            <p className="pt-3 text-center text-sm text-muted">Free entry · Solo & Squad formats</p>
+          </div>
+        </Container>
+      </div>
     </header>
   );
 }

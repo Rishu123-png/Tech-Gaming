@@ -5,6 +5,7 @@ import { TournamentCategories } from "@/components/home/TournamentCategories";
 import { LeaderboardPreview } from "@/components/home/LeaderboardPreview";
 import { HowItWorks } from "@/components/home/HowItWorks";
 import { Community } from "@/components/home/Community";
+import { Reveal } from "@/components/motion/Reveal";
 
 export const metadata: Metadata = {
   title: "Free Fire Tournaments & Esports",
@@ -16,11 +17,21 @@ export default function HomePage() {
   return (
     <>
       <Hero />
-      <FeaturedTournament />
-      <TournamentCategories />
-      <LeaderboardPreview />
-      <HowItWorks />
-      <Community />
+      <Reveal>
+        <FeaturedTournament />
+      </Reveal>
+      <Reveal>
+        <TournamentCategories />
+      </Reveal>
+      <Reveal>
+        <LeaderboardPreview />
+      </Reveal>
+      <Reveal>
+        <HowItWorks />
+      </Reveal>
+      <Reveal>
+        <Community />
+      </Reveal>
     </>
   );
 }

@@ -19,6 +19,9 @@ export function Hero() {
         />
         <div className="hero-scrim absolute inset-0" />
         <div className="absolute inset-0 bg-grid opacity-40 [mask-image:radial-gradient(ellipse_at_30%_40%,black,transparent_70%)]" />
+        {/* Ambient light: two slow, transform-only drifts. Disabled under reduced motion. */}
+        <div className="pointer-events-none absolute -left-32 top-1/4 size-[30rem] rounded-full bg-purple/20 blur-[110px] animate-ambient-a" />
+        <div className="pointer-events-none absolute -right-24 bottom-10 size-[26rem] rounded-full bg-blue/15 blur-[110px] animate-ambient-b" />
       </div>
 
       <Container className="flex flex-1 flex-col justify-end pt-16 pb-10 sm:pb-14 md:justify-center md:py-24">

@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { DemoBadge } from "@/components/ui/Badge";
+import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import { cn } from "@/lib/cn";
 import type { LeaderboardEntry } from "@/data/demo";
 
@@ -28,74 +29,86 @@ function Movement({ value }: { value: number }) {
   );
 }
 
+function RankNumber({ rank, className }: { rank: number; className?: string }) {
+  return (
+    <span className={cn("font-display text-2xl font-extrabold tabular-nums", rank === 1 ? "text-purple-soft" : "text-paper", className)}>
+      {String(rank).padStart(2, "0")}
+    </span>
+  );
+}
+
 /**
- * Leaderboard table. Uses a true table on md+ and a stacked list on mobile,
- * so the layout never requires horizontal scrolling.
+ * Leaderboard table: true table on md+, stacked cards on mobile, so the layout never needs
+ * horizontal scrolling. `animate` counts points up on mount (used when a tab opens).
  */
-export function LeaderboardTable({ entries, className }: { entries: LeaderboardEntry[]; className?: string }) {
+export function LeaderboardTable({
+  entries,
+  nameLabel = "Player IGN",
+  caption,
+  animate = false,
+  className,
+}: {
+  entries: LeaderboardEntry[];
+  nameLabel?: string;
+  caption: string;
+  animate?: boolean;
+  className?: string;
+}) {
   return (
     <div className={cn("overflow-hidden rounded-lg border border-line bg-panel shadow-card", className)}>
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-        <p className="font-display text-lg font-bold uppercase tracking-wide">Season standings</p>
+        <p className="font-display text-lg font-bold uppercase tracking-wide">{caption}</p>
         <DemoBadge />
       </div>
 
-      <table className="hidden w-full md:table">
-        <caption className="sr-only">Sample leaderboard, demonstration data only</caption>
-        <thead>
-          <tr className="border-b border-line text-left font-display text-xs font-bold uppercase tracking-[0.18em] text-muted">
-            <th scope="col" className="w-24 px-6 py-4 font-bold">Rank</th>
-            <th scope="col" className="px-6 py-4 font-bold">Player IGN</th>
-            <th scope="col" className="w-36 px-6 py-4 text-right font-bold">Matches</th>
-            <th scope="col" className="w-36 px-6 py-4 text-right font-bold">Points</th>
-            <th scope="col" className="w-36 px-6 py-4 text-right font-bold">Position</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {entries.map((e) => (
-            <tr key={e.ign} className="transition-colors hover:bg-panel-raised">
-              <td className="px-6 py-4">
-                <span
-                  className={cn(
-                    "font-display text-2xl font-extrabold tabular-nums",
-                    e.rank === 1 ? "text-purple-soft" : "text-paper",
-                  )}
-                >
-                  {String(e.rank).padStart(2, "0")}
-                </span>
-              </td>
-              <th scope="row" className="px-6 py-4 text-left font-display text-xl font-bold uppercase tracking-wide">
-                {e.ign}
-              </th>
-              <td className="px-6 py-4 text-right font-medium tabular-nums text-mist">{e.matches}</td>
-              <td className="px-6 py-4 text-right font-display text-xl font-bold tabular-nums">{e.points}</td>
-              <td className="px-6 py-4 text-right">
-                <Movement value={e.movement} />
-              </td>
+      <div className="hidden md:block">
+        <table className="w-full">
+          <caption className="sr-only">{caption}, demonstration data only</caption>
+          <thead>
+            <tr className="border-b border-line text-left font-display text-xs font-bold uppercase tracking-[0.18em] text-muted">
+              <th scope="col" className="w-28 px-6 py-4 font-bold">Rank</th>
+              <th scope="col" className="px-6 py-4 font-bold">{nameLabel}</th>
+              <th scope="col" className="w-36 px-6 py-4 text-right font-bold">Matches</th>
+              <th scope="col" className="w-36 px-6 py-4 text-right font-bold">Points</th>
+              <th scope="col" className="w-36 px-6 py-4 text-right font-bold">Position</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {entries.map((e) => (
+              <tr key={e.name} className="transition-colors duration-200 hover:bg-panel-raised">
+                <td className="px-6 py-4">
+                  <RankNumber rank={e.rank} />
+                </td>
+                <th scope="row" className="px-6 py-4 text-left font-display text-xl font-bold uppercase tracking-wide">
+                  {e.name}
+                </th>
+                <td className="px-6 py-4 text-right font-medium tabular-nums text-mist">{e.matches}</td>
+                <td className="px-6 py-4 text-right font-display text-xl font-bold tabular-nums">
+                  {animate ? <AnimatedNumber value={e.points} /> : e.points}
+                </td>
+                <td className="px-6 py-4 text-right">
+                  <Movement value={e.movement} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <ol className="divide-y divide-line md:hidden">
         {entries.map((e) => (
-          <li key={e.ign} className="grid grid-cols-[3.25rem_1fr_auto] items-center gap-3 px-5 py-4">
-            <span
-              className={cn(
-                "font-display text-2xl font-extrabold tabular-nums",
-                e.rank === 1 ? "text-purple-soft" : "text-paper",
-              )}
-            >
-              {String(e.rank).padStart(2, "0")}
-            </span>
+          <li key={e.name} className="grid grid-cols-[3.25rem_1fr_auto] items-center gap-3 px-5 py-4">
+            <RankNumber rank={e.rank} />
             <div className="min-w-0">
-              <p className="truncate font-display text-xl font-bold uppercase tracking-wide">{e.ign}</p>
+              <p className="truncate font-display text-xl font-bold uppercase tracking-wide">{e.name}</p>
               <p className="mt-0.5 text-sm text-mist">
                 {e.matches} matches · <Movement value={e.movement} />
               </p>
             </div>
             <p className="text-right">
-              <span className="block font-display text-2xl font-extrabold tabular-nums">{e.points}</span>
+              <span className="block font-display text-2xl font-extrabold tabular-nums">
+                {animate ? <AnimatedNumber value={e.points} /> : e.points}
+              </span>
               <span className="text-xs uppercase tracking-wider text-muted">pts</span>
             </p>
           </li>
