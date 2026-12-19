@@ -4,9 +4,20 @@ export const siteConfig = {
   description:
     "TECH GAMER is a Free Fire tournament and esports platform. Compete in Solo and Squad tournaments, track your performance and climb the leaderboard.",
   tagline: "Your arena. Your competition. Your journey.",
-  /** Placeholder social destinations. Replace with official URLs when they are confirmed. */
-  links: {
-    kick: null as string | null,
-    instagram: null as string | null,
+  /** Official community channels. */
+  social: {
+    instagram: {
+      handle: "@_tech_gamer_01",
+      url: "https://www.instagram.com/_tech_gamer_01/",
+      /** Owner-supplied QR code, served from /public/images/social. */
+      qrSrc: "/images/social/instagram-qr.png",
+      qrWidth: 720,
+      qrHeight: 827,
+    },
+    kick: {
+      label: "Kick",
+      handle: "tech-gaming01",
+      url: "https://kick.com/tech-gaming01",
+    },
   },
 } as const;

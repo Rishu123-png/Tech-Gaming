@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, Flag, Medal, Users } from "lucide-react";
 import { Container } from "@/components/ui/Container";
 import { ButtonLink } from "@/components/ui/Button";
-import { PendingLink } from "@/components/ui/PendingLink";
+import { InstagramButton, KickButton } from "@/components/social/SocialButtons";
 import { Reveal } from "@/components/motion/Reveal";
 import { siteConfig } from "@/lib/site";
 
@@ -121,12 +121,12 @@ export default function AboutPage() {
               <div className="max-w-xl">
                 <h2 className="font-display text-4xl leading-[0.95] font-extrabold uppercase sm:text-5xl">Stay in the loop</h2>
                 <p className="mt-4 text-base leading-relaxed text-mist">
-                  Follow the community for livestreams and announcements. Official channels are being set up.
+                  Follow the community for livestreams and announcements on our official channels.
                 </p>
               </div>
               <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto md:flex-col">
-                <PendingLink label="Kick" variant="block" className="w-full" />
-                <PendingLink label="Instagram" variant="block" className="w-full" />
+                <KickButton label="Watch on Kick" className="w-full" />
+                <InstagramButton className="w-full" />
               </div>
             </div>
           </Reveal>

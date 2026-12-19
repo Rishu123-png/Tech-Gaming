@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
 import { Container } from "@/components/ui/Container";
-import { PendingLink } from "@/components/ui/PendingLink";
+import { InstagramButton, KickButton } from "@/components/social/SocialButtons";
 import { footerNav } from "@/lib/navigation";
 import { siteConfig } from "@/lib/site";
 
@@ -43,8 +43,8 @@ export function SiteFooter() {
 
         <div className="mt-12 flex flex-col gap-4 border-t border-line pt-8 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap gap-3">
-            <PendingLink label="Kick" />
-            <PendingLink label="Instagram" />
+            <KickButton label="Kick" className="min-h-11 px-4 text-sm" />
+            <InstagramButton className="min-h-11 px-4 text-sm" />
           </div>
           <p className="text-sm text-muted">
             © {year} TECH GAMER. Not affiliated with or endorsed by Garena or Free Fire.

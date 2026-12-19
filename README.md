@@ -64,5 +64,6 @@ npm run start
 ## Notes
 
 - All tournament, leaderboard and player data is clearly labelled demonstration data.
-- Kick and Instagram links are placeholders until official URLs are confirmed (`src/lib/site.ts`).
+- Official community links are configured in `src/lib/site.ts` (Kick: `kick.com/tech-gaming01`; Instagram: `@_tech_gamer_01`). External links open in a new tab with `rel="noopener noreferrer"`.
+- The Instagram QR code is the owner-supplied asset at `public/images/social/instagram-qr.png` (resized to 720px wide for the web; the original is not committed).
 - Entry is free at launch; there is no payment or premium membership.
