@@ -1,0 +1,334 @@
+// TEST-ONLY stand-in for the Supabase Auth and REST endpoints used by the app.
+//
+// Purpose: exercise the application's own wiring end to end (server actions, cookie sessions,
+// proxy and layout gates, redirects, dashboard rendering) without a live Supabase project.
+// It does NOT verify Supabase behaviour or Row Level Security; those are covered by tests/db
+// against real PostgreSQL. Never point production at this server.
+//
+// Endpoints mimic the GoTrue (/auth/v1) and PostgREST (/rest/v1) shapes that supabase-js expects.
+// Verification and reset tokens are exposed at GET /__mailbox?email=... for the tests to read.
+
+import { createServer } from "node:http";
+import { randomUUID, randomBytes } from "node:crypto";
+
+const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
+
+/** @type {Map<string, any>} */ const users = new Map(); // id -> user
+/** @type {Map<string, any>} */ const profiles = new Map(); // id -> profile row
+/** @type {Map<string, any[]>} */ const uidRequests = new Map(); // user id -> rows
+/** @type {Map<string, any[]>} */ const acceptances = new Map();
+/** @type {Map<string, any[]>} */ const mailbox = new Map(); // email -> [{type, token_hash}]
+/** @type {Map<string, string>} */ const tokens = new Map(); // access token -> user id
+
+// Mirrors the database rule: only PUBLISHED, current versions are accepted. Drafts never are.
+// The published fixture is TEST-ONLY and is not legal text. Tests publish it with /__set-legal.
+const PUBLISHED_TEST_VERSION = "test-legal-2026-12";
+let legalPublished = false;
+const legalAccepts = (v) => legalPublished && v === PUBLISHED_TEST_VERSION;
+function legalRows() {
+  const drafts = [
+    { document_type: "terms", version: "draft-2026-12", title: "DRAFT — Terms & Conditions (placeholder pending owner review)", status: "draft", is_current: false, published_at: null },
+    { document_type: "privacy", version: "draft-2026-12", title: "DRAFT — Privacy Policy (placeholder pending owner review)", status: "draft", is_current: false, published_at: null },
+  ];
+  const published = legalPublished
+    ? ["terms", "privacy"].map((t) => ({ document_type: t, version: PUBLISHED_TEST_VERSION, title: `TEST fixture: ${t} (not legal text)`, status: "published", is_current: true, published_at: "2026-12-01T00:00:00Z" }))
+    : [];
+  return [...drafts, ...published];
+}
+const pid = () => `TG-${String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0")}`;
+
+function jwtFor(userId) {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const token = `${b64({ alg: "none", typ: "JWT" })}.${b64({ sub: userId, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.`;
+  tokens.set(token, userId);
+  return token;
+}
+
+function session(user) {
+  const access = jwtFor(user.id);
+  return {
+    access_token: access,
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    refresh_token: randomBytes(12).toString("hex"),
+    user: publicUser(user),
+  };
+}
+
+function publicUser(u) {
+  return {
+    id: u.id,
+    aud: "authenticated",
+    role: "authenticated",
+    email: u.email,
+    email_confirmed_at: u.email_confirmed_at,
+    app_metadata: { provider: u.provider ?? "email", providers: [u.provider ?? "email"] },
+    user_metadata: u.user_metadata,
+    identities: [{ id: u.id, provider: u.provider ?? "email" }],
+    created_at: u.created_at,
+  };
+}
+
+function sendJson(res, status, body, headers = {}) {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
+  res.end(body === undefined ? "" : JSON.stringify(body));
+}
+
+function authError(res, status, code, msg) {
+  sendJson(res, status, { code: status, error_code: code, msg, message: msg });
+}
+
+function currentUser(req) {
+  const h = req.headers.authorization ?? "";
+  const token = h.replace(/^Bearer\s+/i, "");
+  const id = tokens.get(token);
+  return id ? users.get(id) : null;
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const raw = Buffer.concat(chunks).toString("utf8");
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+function matchEq(params, column) {
+  const v = params.get(column);
+  if (!v || !v.startsWith("eq.")) return null;
+  return v.slice(3);
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
+  const p = url.pathname;
+  const body = req.method === "GET" || req.method === "HEAD" ? {} : await readBody(req);
+
+  // ---- test helpers -------------------------------------------------------
+  if (p === "/__mailbox") {
+    return sendJson(res, 200, mailbox.get(url.searchParams.get("email") ?? "") ?? []);
+  }
+  if (p === "/__reset" && req.method === "POST") {
+    users.clear(); profiles.clear(); uidRequests.clear(); acceptances.clear(); mailbox.clear(); tokens.clear();
+    legalPublished = false;
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === "/__set-legal" && req.method === "POST") {
+    legalPublished = Boolean(body.published);
+    return sendJson(res, 200, { published: legalPublished });
+  }
+  if (p === "/__seed-incomplete" && req.method === "POST") {
+    // A Google-style account: verified, no onboarding metadata.
+    const id = randomUUID();
+    const user = { id, email: body.email, password: null, email_confirmed_at: new Date().toISOString(), user_metadata: { full_name: body.full_name ?? "" }, provider: "google", created_at: new Date().toISOString() };
+    users.set(id, user);
+    profiles.set(id, { id, public_id: pid(), role: "player", account_status: "active", player_name: null, free_fire_ign: null, free_fire_uid: null, instagram_username: null, kick_username: null, onboarding_completed_at: null, created_at: user.created_at });
+    queueMail(user.email, "magiclink", id);
+    return sendJson(res, 200, { id, token_hash: mailbox.get(user.email).at(-1).token_hash });
+  }
+
+  // ---- GoTrue ---------------------------------------------------------------
+  if (p === "/auth/v1/signup" && req.method === "POST") {
+    const email = String(body.email ?? "").toLowerCase();
+    if ([...users.values()].some((u) => u.email === email)) {
+      return sendJson(res, 200, { id: randomUUID(), identities: [] }); // obfuscated, like GoTrue
+    }
+    const id = randomUUID();
+    const meta = body.data ?? {};
+    const user = { id, email, password: body.password, email_confirmed_at: null, user_metadata: { ...meta }, created_at: new Date().toISOString() };
+    users.set(id, user);
+    // Mirror the database trigger: onboarding metadata must be valid, or the signup is refused.
+    if (meta.tg_terms_version) {
+      if (!legalAccepts(meta.tg_terms_version) || !legalAccepts(meta.tg_privacy_version)) {
+        users.delete(id);
+        return authError(res, 400, "unexpected_failure", "Database error saving new user: TERMS_VERSION_NOT_CURRENT");
+      }
+      const age = ageYears(meta.tg_date_of_birth);
+      if (age < 13) { users.delete(id); return authError(res, 400, "unexpected_failure", "Database error saving new user: AGE_NOT_ELIGIBLE"); }
+      if (age < 18 && !meta.tg_guardian_consent) { users.delete(id); return authError(res, 400, "unexpected_failure", "Database error saving new user: GUARDIAN_CONSENT_REQUIRED"); }
+    }
+    profiles.set(id, {
+      id, public_id: pid(), role: "player", account_status: "active",
+      player_name: meta.tg_terms_version ? meta.tg_player_name : null,
+      free_fire_ign: null, free_fire_uid: null, instagram_username: null, kick_username: null,
+      date_of_birth: meta.tg_terms_version ? meta.tg_date_of_birth : null,
+      onboarding_completed_at: meta.tg_terms_version ? new Date().toISOString() : null,
+      created_at: user.created_at,
+    });
+    if (meta.tg_terms_version) {
+      acceptances.set(id, [
+        { document_type: "terms", document_version: meta.tg_terms_version, accepted_at: new Date().toISOString() },
+        { document_type: "privacy", document_version: meta.tg_privacy_version, accepted_at: new Date().toISOString() },
+      ]);
+    }
+    queueMail(email, "signup", id);
+    return sendJson(res, 200, publicUser(user));
+  }
+
+  if (p === "/auth/v1/token" && req.method === "POST") {
+    const grant = url.searchParams.get("grant_type");
+    if (grant === "password") {
+      const email = String(body.email ?? "").toLowerCase();
+      const user = [...users.values()].find((u) => u.email === email);
+      if (!user || user.password !== body.password) return authError(res, 400, "invalid_credentials", "Invalid login credentials");
+      if (!user.email_confirmed_at) return authError(res, 400, "email_not_confirmed", "Email not confirmed");
+      return sendJson(res, 200, session(user));
+    }
+    if (grant === "pkce") {
+      const user = [...users.values()].find((u) => u.email_confirmed_at) ?? null;
+      if (!user) return authError(res, 400, "flow_state_not_found", "invalid flow state");
+      return sendJson(res, 200, session(user));
+    }
+    return authError(res, 400, "unsupported_grant_type", "unsupported");
+  }
+
+  if (p === "/auth/v1/verify" && req.method === "POST") {
+    const list = [...mailbox.values()].flat();
+    const entry = list.find((m) => m.token_hash === body.token_hash && m.type === body.type);
+    if (!entry) return authError(res, 403, "otp_expired", "Token has expired or is invalid");
+    const user = users.get(entry.user_id);
+    if (entry.type === "signup" || entry.type === "email") user.email_confirmed_at = user.email_confirmed_at ?? new Date().toISOString();
+    entry.used = true;
+    return sendJson(res, 200, session(user));
+  }
+
+  if (p === "/auth/v1/user" && req.method === "GET") {
+    const u = currentUser(req);
+    return u ? sendJson(res, 200, publicUser(u)) : authError(res, 401, "bad_jwt", "invalid JWT");
+  }
+  if (p === "/auth/v1/user" && req.method === "PUT") {
+    const u = currentUser(req);
+    if (!u) return authError(res, 401, "bad_jwt", "invalid JWT");
+    if (typeof body.password === "string") {
+      if (body.password.length < 8) return authError(res, 422, "weak_password", "Password should be at least 8 characters.");
+      u.password = body.password;
+    }
+    return sendJson(res, 200, publicUser(u));
+  }
+
+  if (p === "/auth/v1/logout" && req.method === "POST") {
+    // Revoke every access token issued to this user, as a real GoTrue sign-out does.
+    const u = currentUser(req);
+    if (u) for (const [t, uid] of [...tokens]) if (uid === u.id) tokens.delete(t);
+    return sendJson(res, 204);
+  }
+
+  if (p === "/auth/v1/recover" && req.method === "POST") {
+    const email = String(body.email ?? "").toLowerCase();
+    const user = [...users.values()].find((u) => u.email === email);
+    if (user) queueMail(email, "recovery", user.id);
+    return sendJson(res, 200, {});
+  }
+  if (p === "/auth/v1/resend" && req.method === "POST") {
+    const email = String(body.email ?? "").toLowerCase();
+    const user = [...users.values()].find((u) => u.email === email);
+    if (user && !user.email_confirmed_at) queueMail(email, "signup", user.id);
+    return sendJson(res, 200, {});
+  }
+
+  // ---- PostgREST ------------------------------------------------------------
+  if (p.startsWith("/rest/v1/")) {
+    const table = p.slice("/rest/v1/".length);
+    const caller = currentUser(req);
+    const single = /vnd\.pgrst\.object/.test(req.headers.accept ?? "");
+
+    if (table.startsWith("rpc/")) {
+      if (!caller) return sendJson(res, 401, { message: "JWT required" });
+      return handleRpc(table.slice(4), body, caller, res);
+    }
+
+    if (table === "profiles" && req.method === "GET") {
+      const id = matchEq(url.searchParams, "id");
+      const rows = [...profiles.values()].filter((r) => caller && r.id === caller.id && (!id || r.id === id));
+      return single ? (rows[0] ? sendJson(res, 200, rows[0]) : sendJson(res, 406, { message: "no rows" })) : sendJson(res, 200, rows);
+    }
+    if (table === "profiles" && req.method === "PATCH") {
+      if (!caller) return sendJson(res, 401, { message: "JWT required" });
+      const row = profiles.get(caller.id);
+      const allowed = ["player_name", "free_fire_ign", "instagram_username", "kick_username"];
+      const rejected = Object.keys(body).filter((k) => !allowed.includes(k));
+      if (rejected.length) return sendJson(res, 403, { message: `permission denied for table profiles (${rejected.join(",")})` });
+      Object.assign(row, body);
+      return sendJson(res, 200, [row]);
+    }
+    if (table === "terms_acceptances" && req.method === "GET") {
+      return sendJson(res, 200, caller ? acceptances.get(caller.id) ?? [] : []);
+    }
+    if (table === "uid_change_requests" && req.method === "GET") {
+      const rows = caller ? (uidRequests.get(caller.id) ?? []).slice().reverse() : [];
+      return sendJson(res, 200, rows);
+    }
+    if (table === "legal_document_versions" && req.method === "GET") {
+      const want = matchEq(url.searchParams, "is_current");
+      const rows = legalRows();
+      return sendJson(res, 200, want === null ? rows : rows.filter((r) => String(r.is_current) === want));
+    }
+    if (["registrations", "team_members"].includes(table) && req.method === "GET") {
+      return sendJson(res, 200, []);
+    }
+    return sendJson(res, 404, { message: `unknown route ${req.method} ${p}` });
+  }
+
+  sendJson(res, 404, { message: "not found" });
+});
+
+function handleRpc(name, body, caller, res) {
+  const row = profiles.get(caller.id);
+  const fail = (msg) => sendJson(res, 400, { code: "P0001", message: msg, details: null, hint: null });
+  if (name === "complete_my_onboarding") {
+    if (row.onboarding_completed_at) return fail("ONBOARDING_ALREADY_COMPLETE");
+    if (!legalAccepts(body.p_terms_version)) return fail("TERMS_VERSION_NOT_CURRENT");
+    if (!legalAccepts(body.p_privacy_version)) return fail("PRIVACY_VERSION_NOT_CURRENT");
+    const age = ageYears(body.p_date_of_birth);
+    if (age < 13) return fail("AGE_NOT_ELIGIBLE");
+    if (age < 18 && !body.p_guardian_consent) return fail("GUARDIAN_CONSENT_REQUIRED");
+    Object.assign(row, { player_name: body.p_player_name, date_of_birth: body.p_date_of_birth, onboarding_completed_at: new Date().toISOString() });
+    acceptances.set(caller.id, [
+      { document_type: "terms", document_version: body.p_terms_version, accepted_at: new Date().toISOString() },
+      { document_type: "privacy", document_version: body.p_privacy_version, accepted_at: new Date().toISOString() },
+    ]);
+    return sendJson(res, 200, null);
+  }
+  if (name === "set_my_free_fire_uid") {
+    if (!caller.email_confirmed_at) return fail("EMAIL_NOT_VERIFIED");
+    if (row.free_fire_uid) return fail("UID_ALREADY_SET");
+    row.free_fire_uid = body.p_uid;
+    return sendJson(res, 200, null);
+  }
+  if (name === "request_free_fire_uid_change") {
+    if (!row.free_fire_uid) return fail("UID_NOT_SET");
+    if (row.free_fire_uid === body.p_uid) return fail("UID_UNCHANGED");
+    const list = uidRequests.get(caller.id) ?? [];
+    if (list.some((r) => r.status === "pending")) return fail("PENDING_REQUEST_EXISTS");
+    const reqRow = { id: randomUUID(), previous_uid: row.free_fire_uid, requested_uid: body.p_uid, status: "pending", reason: body.p_reason ?? null, created_at: new Date().toISOString(), reviewed_at: null };
+    list.push(reqRow);
+    uidRequests.set(caller.id, list);
+    return sendJson(res, 200, reqRow.id);
+  }
+  return sendJson(res, 404, { message: `unknown rpc ${name}` });
+}
+
+function ageYears(dob) {
+  if (!dob) return -1;
+  const d = new Date(`${dob}T00:00:00Z`);
+  const t = new Date();
+  let age = t.getUTCFullYear() - d.getUTCFullYear();
+  const m = t.getUTCMonth() - d.getUTCMonth();
+  if (m < 0 || (m === 0 && t.getUTCDate() < d.getUTCDate())) age -= 1;
+  return age;
+}
+
+function queueMail(email, type, userId) {
+  const list = mailbox.get(email) ?? [];
+  list.push({ type, user_id: userId, token_hash: randomBytes(16).toString("hex"), used: false });
+  mailbox.set(email, list);
+}
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`mock supabase listening on ${PORT}`);
+});
