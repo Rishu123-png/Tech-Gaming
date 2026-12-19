@@ -255,7 +255,7 @@ Set these in the hosting provider (for example Vercel → Project → Environmen
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://zmoahefcqjbfjtjlhggc.supabase.co` | No (public) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the publishable/anon key | Public by design, but do not commit it |
-| `SITE_URL` | `https://<your-domain>` | No |
+| `SITE_URL` | `https://tech-gaming-three.vercel.app` (or the custom production domain) | No. **Required in production:** the app fails closed without a valid HTTPS origin and never falls back to a guessed host. |
 
 Do **not** set the service-role key for the web app. Do not set `TEST_DATABASE_URL` in hosting.
 
