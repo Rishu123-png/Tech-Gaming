@@ -185,6 +185,46 @@ describe("error messages", () => {
     assert.doesNotMatch(messageForDbError('permission denied for table profiles'), /permission denied/);
   });
 
+  it("maps each UID error code to its own player-facing text", () => {
+    assert.equal(
+      messageForDbError("UID_IN_USE"),
+      "That Free Fire UID cannot be used on this account. Check the number, or contact TECH GAMER support if you think it is yours.",
+    );
+    assert.equal(
+      messageForDbError("UID_REQUEST_PENDING"),
+      "This Free Fire UID cannot be requested right now. Check the number, or contact TECH GAMER support if you think it is yours.",
+    );
+    assert.equal(messageForDbError("PENDING_REQUEST_EXISTS"), "You already have a UID change waiting for review.");
+  });
+
+  it("matches the exact code: UID_REQUEST_PENDING is not mistaken for PENDING_REQUEST_EXISTS", () => {
+    assert.notEqual(messageForDbError("UID_REQUEST_PENDING"), messageForDbError("PENDING_REQUEST_EXISTS"));
+    assert.notEqual(messageForDbError("UID_IN_USE"), messageForDbError("UID_ALREADY_SET"));
+  });
+
+  it("UID messages do not reveal another player, account, UID digits or internal names", () => {
+    for (const code of ["UID_IN_USE", "UID_REQUEST_PENDING", "PENDING_REQUEST_EXISTS"]) {
+      const text = messageForDbError(code);
+      assert.doesNotMatch(text, /\d/, `${code} must not echo digits`);
+      assert.doesNotMatch(text, /another (player|account|user)|owner|user_id|profiles?_|constraint|uid_change_requests|\bTG-/i, code);
+    }
+  });
+
+  it("falls back to a generic message for unknown or raw database errors, without leaking the raw text", () => {
+    const generic = "We could not save your changes. Please try again.";
+    const raw = [
+      'duplicate key value violates unique constraint "profiles_free_fire_uid_unique"',
+      'duplicate key value violates unique constraint "uid_change_requests_one_pending_per_uid"',
+      "some unexpected failure in function request_free_fire_uid_change",
+      "",
+    ];
+    for (const message of raw) {
+      assert.equal(messageForDbError(message), generic, message);
+    }
+    assert.equal(messageForDbError(undefined), generic);
+    assert.equal(messageForDbError(null), generic);
+  });
+
   it("maps auth errors without confirming whether an account exists", () => {
     assert.equal(messageForAuthError("Invalid login credentials"), "Email or password is incorrect.");
     assert.match(messageForAuthError("User already registered"), /already exists/);

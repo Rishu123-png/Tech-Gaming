@@ -5,6 +5,9 @@
 
 const DB_MESSAGES: Record<string, string> = {
   PENDING_REQUEST_EXISTS: "You already have a UID change waiting for review.",
+  // Neutral wording: does not say whether another account holds this UID or has requested it.
+  UID_IN_USE: "That Free Fire UID cannot be used on this account. Check the number, or contact TECH GAMER support if you think it is yours.",
+  UID_REQUEST_PENDING: "This Free Fire UID cannot be requested right now. Check the number, or contact TECH GAMER support if you think it is yours.",
   UID_ALREADY_SET: "Your Free Fire UID is already set. Request a change instead.",
   UID_NOT_SET: "Set your Free Fire UID before requesting a change.",
   UID_UNCHANGED: "That is already your current Free Fire UID.",
