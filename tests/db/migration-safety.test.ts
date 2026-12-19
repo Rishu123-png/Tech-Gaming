@@ -110,6 +110,26 @@ describe("rollback restores the pre-migration state", () => {
   });
 });
 
+describe("rollback B does not touch future Milestone 5 objects", () => {
+  it("a review function created later (sentinel) survives rollback B; pre-B state is restored", async () => {
+    const pre = await freshDatabase({ database: "tech_gamer_r_b_pre", stopBefore: "20261218100800" });
+    // Post = A and B applied, C not applied (so the only difference from pre is B).
+    const post = await freshDatabase({ database: "tech_gamer_r_b_post", stopBefore: "20261218100900" });
+    clients.push(pre, post);
+    // Sentinel for the future admin-review function (not created by any migration in this repo).
+    await post.query(`create function public.review_free_fire_uid_change(p_request_id uuid, p_approve boolean)
+      returns text language sql as $$ select 'sentinel'::text $$`);
+    await post.query(rollback("R_B_20261218100800_uid_uniqueness_and_pending_guard.sql"));
+    const exists = await post.query("select 1 from pg_proc where proname = 'review_free_fire_uid_change'");
+    assert.equal(exists.rowCount, 1, "future function must survive rollback B");
+    const a = await snapshot(pre);
+    const b = await snapshot(post);
+    assert.deepEqual(b.idx, a.idx, "B indexes removed; indexes match pre-B");
+    const fns = (x: Snap) => (x.fns as Record<string, unknown>[]).filter((r) => !String(r.sig).startsWith("review_free_fire_uid_change("));
+    assert.deepEqual(fns(b), fns(a), "set/request restored to pre-B definitions and privileges");
+  });
+});
+
 describe("idempotency and ordering", () => {
   it("re-applying A, B and C to a migrated database is a no-op (no errors, same snapshot)", async () => {
     const db = await freshDatabase({ database: "tech_gamer_idem" });
