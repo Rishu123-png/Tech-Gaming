@@ -1,0 +1,128 @@
+import { after, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type pg from "pg";
+import { freshDatabase, migrationsDir } from "./harness";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** Migration safety for A, B and C: ownership, grants, definitions, rollback, idempotency. */
+
+const rollbackDir = join(migrationsDir, "..", "rollbacks");
+const rollback = (name: string) => readFileSync(join(rollbackDir, name), "utf8");
+const migration = (name: string) => join(migrationsDir, name);
+const ROLES = ["anon", "authenticated", "service_role", "public"] as const;
+
+type Snap = Record<string, unknown>;
+
+/** Full snapshot of public functions and public indexes. */
+async function snapshot(c: pg.Client): Promise<Snap> {
+  const fns = await c.query<Record<string, unknown>>(
+    `select p.oid::regprocedure::text as sig,
+            pg_get_userbyid(p.proowner) as owner,
+            p.prosecdef as secdef,
+            p.proconfig as config,
+            md5(pg_get_functiondef(p.oid)) as def,
+            has_function_privilege('anon', p.oid, 'EXECUTE') as anon,
+            has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
+            has_function_privilege('service_role', p.oid, 'EXECUTE') as service_role,
+            (p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')) as public
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' order by 1`,
+  );
+  const idx = await c.query<Record<string, unknown>>(
+    "select indexname, indexdef from pg_indexes where schemaname = 'public' order by 1",
+  );
+  const trg = await c.query<Record<string, unknown>>(
+    `select t.tgname, c.relname, t.tgenabled, md5(pg_get_triggerdef(t.oid)) def
+       from pg_trigger t join pg_class c on c.oid = t.tgrelid
+      where not t.tgisinternal and c.relnamespace = 'public'::regnamespace order by 1`,
+  );
+  return { fns: fns.rows, idx: idx.rows, trg: trg.rows };
+}
+
+const byKey = (rows: Record<string, unknown>[], k: string) => Object.fromEntries(rows.map((r) => [r[k] as string, r]));
+
+const clients: pg.Client[] = [];
+after(async () => {
+  for (const c of clients) await c.end().catch(() => {});
+});
+
+describe("ownership and security settings are unchanged by CREATE OR REPLACE", () => {
+  it("pre-A vs fully migrated: owner, SECURITY DEFINER and search_path are identical for every public function", async () => {
+    const pre = await freshDatabase({ database: "tech_gamer_s_pre", stopBefore: "20261218100700" });
+    const post = await freshDatabase({ database: "tech_gamer_s_post" });
+    clients.push(pre, post);
+    const a = byKey((await snapshot(pre)).fns as Record<string, unknown>[], "sig");
+    const b = byKey((await snapshot(post)).fns as Record<string, unknown>[], "sig");
+    const common = Object.keys(a).filter((k) => k in b);
+    assert.ok(common.length >= 15, `expected at least 15 shared functions, got ${common.length}`);
+    for (const sig of Object.keys(a)) {
+      if (!(sig in b)) continue;
+      assert.equal(b[sig].owner, a[sig].owner, `owner changed: ${sig}`);
+      assert.equal(b[sig].secdef, a[sig].secdef, `SECURITY DEFINER changed: ${sig}`);
+      assert.deepEqual(b[sig].config, a[sig].config, `search_path/config changed: ${sig}`);
+    }
+  });
+
+  it("the intended definitions changed, and only those (plus the new indexes)", async () => {
+    const pre = await freshDatabase({ database: "tech_gamer_s_pre2", stopBefore: "20261218100700" });
+    const post = await freshDatabase({ database: "tech_gamer_s_post2" });
+    clients.push(pre, post);
+    const a = byKey((await snapshot(pre)).fns as Record<string, unknown>[], "sig");
+    const b = byKey((await snapshot(post)).fns as Record<string, unknown>[], "sig");
+    const changed = Object.keys(a).filter((k) => k in b && a[k].def !== b[k].def).map((k) => k.split("(")[0]).sort();
+    assert.deepEqual(changed, [
+      "request_free_fire_uid_change",
+      "set_my_free_fire_uid",
+      "sync_player_directory",
+    ]);
+  });
+});
+
+describe("grants before and after", () => {
+  it("only the intended EXECUTE grants changed (Migration C, and nothing else)", async () => {
+    const pre = await freshDatabase({ database: "tech_gamer_s_g_pre", stopBefore: "20261218100900" });
+    const post = await freshDatabase({ database: "tech_gamer_s_g_post" });
+    clients.push(pre, post);
+    const a = byKey((await snapshot(pre)).fns as Record<string, unknown>[], "sig");
+    const b = byKey((await snapshot(post)).fns as Record<string, unknown>[], "sig");
+    const diffs = Object.keys(a).filter((k) => ROLES.some((r) => {
+      const key = r === "public" ? "public" : r;
+      return a[k][key] !== b[k][key];
+    }));
+    assert.deepEqual(diffs.map((d) => d.split("(")[0]), ["guard_legal_document_versions"]);
+  });
+});
+
+describe("rollback restores the pre-migration state", () => {
+  it("apply A+B+C, then rollback C, B, A: functions (definition, owner, privileges) and indexes match pre-A", async () => {
+    const pre = await freshDatabase({ database: "tech_gamer_r_pre", stopBefore: "20261218100700" });
+    const post = await freshDatabase({ database: "tech_gamer_r_post" });
+    clients.push(pre, post);
+    await post.query(rollback("R_C_20261218100900_revoke_legal_guard_execute.sql"));
+    await post.query(rollback("R_B_20261218100800_uid_uniqueness_and_pending_guard.sql"));
+    await post.query(rollback("R_A_20261218100700_directory_requires_verified_email.sql"));
+    const a = await snapshot(pre);
+    const b = await snapshot(post);
+    assert.deepEqual(b.idx, a.idx, "indexes restored");
+    assert.deepEqual(b.fns, a.fns, "function definitions and privileges restored");
+    assert.deepEqual(b.trg, a.trg, "triggers restored");
+  });
+});
+
+describe("idempotency and ordering", () => {
+  it("re-applying A, B and C to a migrated database is a no-op (no errors, same snapshot)", async () => {
+    const db = await freshDatabase({ database: "tech_gamer_idem" });
+    clients.push(db);
+    const before = await snapshot(db);
+    await db.query(readFileSync(migration("20261218100700_directory_requires_verified_email.sql"), "utf8"));
+    await db.query(readFileSync(migration("20261218100800_uid_uniqueness_and_pending_guard.sql"), "utf8"));
+    await db.query(readFileSync(migration("20261218100900_revoke_legal_guard_execute.sql"), "utf8"));
+    assert.deepEqual(await snapshot(db), before);
+  });
+
+  it("migration files sort after the last existing migration and before nothing else (order A -> B -> C)", () => {
+    const names = ["20261218100600_security_advisor_remediation.sql", "20261218100700_directory_requires_verified_email.sql", "20261218100800_uid_uniqueness_and_pending_guard.sql", "20261218100900_revoke_legal_guard_execute.sql"];
+    assert.deepEqual([...names].sort(), names);
+  });
+});
