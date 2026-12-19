@@ -5,7 +5,7 @@ import pg from "pg";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
-const migrationsDir = join(repoRoot, "supabase", "migrations");
+export const migrationsDir = join(repoRoot, "supabase", "migrations");
 const authStubPath = join(here, "fixtures", "supabase-auth-stub.sql");
 
 export const TEST_DB_NAME = "tech_gamer_test";
@@ -40,20 +40,23 @@ export function migrationFiles(): string[] {
 }
 
 /** Creates a fresh test database, installs the Supabase auth stub and applies every migration in order. */
-export async function freshDatabase(): Promise<pg.Client> {
+export async function freshDatabase(opts: { database?: string; stopBefore?: string } = {}): Promise<pg.Client> {
+  const database = opts.database ?? TEST_DB_NAME;
   const admin = new pg.Client({ connectionString: adminUrl() });
   await admin.connect();
   try {
-    await admin.query(`drop database if exists ${TEST_DB_NAME} with (force)`);
-    await admin.query(`create database ${TEST_DB_NAME}`);
+    await admin.query(`drop database if exists ${database} with (force)`);
+    await admin.query(`create database ${database}`);
   } finally {
     await admin.end();
   }
 
-  const client = new pg.Client({ connectionString: withDatabase(adminUrl(), TEST_DB_NAME) });
+  const client = new pg.Client({ connectionString: withDatabase(adminUrl(), database) });
   await client.connect();
   await client.query(readFileSync(authStubPath, "utf8"));
-  for (const file of migrationFiles()) {
+  // `stopBefore` applies only the migrations that sort before the given prefix (used by upgrade tests).
+  const files = migrationFiles().filter((f) => !opts.stopBefore || f.split("/").pop()! < opts.stopBefore);
+  for (const file of files) {
     try {
       await client.query(readFileSync(file, "utf8"));
     } catch (err) {
