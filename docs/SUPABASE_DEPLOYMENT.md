@@ -52,6 +52,7 @@ Apply in filename order, each file exactly once.
 | 4 | `20261218100300_legal_draft_versions.sql` | DRAFT placeholders, **not current** |
 | 5 | `20261218100400_publish_gated_legal_versions.sql` | **Correction:** only published versions can be current or accepted; published text is immutable |
 | 6 | `20261218100500_harden_rls_auto_enable.sql` | Removes client EXECUTE from `rls_auto_enable()` if it exists |
+| 7 | `20261218100600_security_advisor_remediation.sql` | Security advisor fixes: public view becomes SECURITY INVOKER over a narrow `player_directory` table; helpers become SECURITY INVOKER; verification mirror on `profiles`; explicit EXECUTE grants. See `docs/SECURITY_ADVISOR.md` |
 
 Two ways to apply:
 - **SQL Editor:** paste each file in order and run it. Stop at the first error and report it. Do not continue past a failure.
@@ -66,7 +67,7 @@ select document_type, version, status, is_current from public.legal_document_ver
 -- expected before publication: 2 rows, both status 'draft', both is_current = false
 
 select count(*) from information_schema.tables where table_schema = 'public';
--- expected: 10 base tables plus 1 view (public_player_profiles); information_schema counts views too, so 11 rows
+-- expected: 11 base tables (10 core + player_directory) plus 1 view (public_player_profiles); information_schema counts views too, so 12 rows
 
 select relname, relrowsecurity from pg_class
  where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1;
