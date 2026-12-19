@@ -9,7 +9,7 @@
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --import tsx --test tests/unit/*.test.ts",
+    "test:unit": "node --import tsx --experimental-test-module-mocks --test tests/unit/*.test.ts",
     "test:db": "node --import tsx --test --test-concurrency=1 tests/db/*.test.ts",
     "test": "npm run test:unit && npm run test:db",
     "db:check": "node --import tsx --test --test-concurrency=1 tests/db/migrations.test.ts",
