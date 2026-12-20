@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import type pg from "pg";
+import { createAuthUser, onboardingMeta } from "./harness";
+
+/**
+ * Shared Milestone 4 test helpers (local PostgreSQL only).
+ * Client calls run as the real `authenticated` role with JWT claims, so RLS and grants are exercised.
+ */
+
+export type Q = (sql: string, params?: unknown[]) => Promise<pg.QueryResult>;
+
+/** Runs one statement as an authenticated user, in autocommit, and always resets the role. */
+export async function asUser(c: pg.Client, uid: string | null, sql: string, params?: unknown[]): Promise<pg.QueryResult> {
+  await c.query("set role authenticated");
+  try {
+    await c.query("select set_config('request.jwt.claims', $1, false)", [
+      JSON.stringify({ sub: uid, role: "authenticated" }),
+    ]);
+    return await c.query(sql, params);
+  } finally {
+    await c.query("reset role");
+    await c.query("select set_config('request.jwt.claims', '', false)");
+  }
+}
+
+export async function expectFail(p: Promise<unknown>, pattern: RegExp) {
+  await assert.rejects(p, (err: Error) => {
+    assert.match(err.message, pattern);
+    return true;
+  });
+}
+
+export interface Player {
+  id: string;
+  publicId: string;
+}
+
+/** Creates an account. `complete` = onboarding done; `verified` = email confirmed. */
+export async function makePlayer(
+  c: pg.Client,
+  label: string,
+  opts: { complete?: boolean; verified?: boolean; ign?: string | null; uid?: string | null; social?: "ig" | "kick" | null } = {},
+): Promise<Player> {
+  const q: Q = (sql, params) => c.query(sql, params);
+  const complete = opts.complete ?? true;
+  const id = await createAuthUser(q, {
+    email: `m4-${label}-${Math.random().toString(36).slice(2, 8)}@test.invalid`,
+    verified: opts.verified ?? true,
+    meta: complete ? onboardingMeta(`Player ${label}`, "1999-04-12") : {},
+  });
+  const ign = opts.ign === undefined ? `IGN_${label}` : opts.ign;
+  const uid = opts.uid === undefined ? `1000${Math.floor(Math.random() * 1e7)}` : opts.uid;
+  const social = opts.social === undefined ? "ig" : opts.social;
+  await q(
+    `update public.profiles
+        set free_fire_ign = $2, free_fire_uid = $3,
+            instagram_username = $4, kick_username = $5
+      where id = $1`,
+    [id, ign, uid, social === "ig" ? `ig${label.replace(/[^A-Za-z0-9]/g, "")}` : null, social === "kick" ? `kick${label.replace(/[^A-Za-z0-9]/g, "")}` : null],
+  );
+  const { rows } = await q("select public_id from public.profiles where id = $1", [id]);
+  return { id, publicId: rows[0].public_id as string };
+}
+
+export async function makeTournament(q: Q, format: "solo" | "squad", opts: { status?: string; deadlineOffset?: string } = {}): Promise<string> {
+  const { rows } = await q(
+    `insert into public.tournaments (slug, title, format, status, registration_deadline)
+     values ($1, $2, $3, $4, now() + $5::interval)
+     returning id`,
+    [`m4-${format}-${Math.random().toString(36).slice(2, 10)}`, `M4 ${format} test`, format, opts.status ?? "upcoming", opts.deadlineOffset ?? "30 days"],
+  );
+  return rows[0].id as string;
+}
+
+export async function makeSquad(c: pg.Client, leader: Player, others: Player[], name: string): Promise<string> {
+  const { rows } = await asUser(c, leader.id, "select public.create_squad($1) as id", [name]);
+  const teamId = rows[0].id as string;
+  for (const m of others) {
+    const { rows: inv } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, m.publicId]);
+    await asUser(c, m.id, "select public.respond_to_squad_invitation($1, true)", [inv[0].id]);
+  }
+  return teamId;
+}
+

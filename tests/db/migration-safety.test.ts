@@ -2,7 +2,7 @@ import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type pg from "pg";
 import { freshDatabase, migrationsDir } from "./harness";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /** Migration safety for A, B and C: ownership, grants, definitions, rollback, idempotency. */
@@ -97,7 +97,8 @@ describe("grants before and after", () => {
 describe("rollback restores the pre-migration state", () => {
   it("apply A+B+C, then rollback C, B, A: functions (definition, owner, privileges) and indexes match pre-A", async () => {
     const pre = await freshDatabase({ database: "tech_gamer_r_pre", stopBefore: "20261218100700" });
-    const post = await freshDatabase({ database: "tech_gamer_r_post" });
+    // Scoped to the pre-Milestone 4 chain: Milestone 4 has its own rollback tests.
+    const post = await freshDatabase({ database: "tech_gamer_r_post", stopBefore: "20261218101000" });
     clients.push(pre, post);
     await post.query(rollback("R_C_20261218100900_revoke_legal_guard_execute.sql"));
     await post.query(rollback("R_B_20261218100800_uid_uniqueness_and_pending_guard.sql"));
@@ -141,8 +142,28 @@ describe("idempotency and ordering", () => {
     assert.deepEqual(await snapshot(db), before);
   });
 
-  it("migration files sort after the last existing migration and before nothing else (order A -> B -> C)", () => {
-    const names = ["20261218100600_security_advisor_remediation.sql", "20261218100700_directory_requires_verified_email.sql", "20261218100800_uid_uniqueness_and_pending_guard.sql", "20261218100900_revoke_legal_guard_execute.sql"];
-    assert.deepEqual([...names].sort(), names);
+  it("the real migration directory: unique, strictly ordered names, every rollback has its migration, and Milestone 4 runs last", () => {
+    const files = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
+    assert.ok(files.length >= 10, "expected the full migration set");
+    const pattern = /^(\d{14})_[a-z0-9_]+\.sql$/;
+    for (const f of files) assert.match(f, pattern, `bad migration filename: ${f}`);
+    const stamps = files.map((f) => f.slice(0, 14));
+    assert.equal(new Set(stamps).size, stamps.length, "migration timestamps must be unique");
+    assert.deepEqual(stamps, [...stamps].sort(), "migrations must sort by timestamp");
+
+    const tail = files.slice(-2);
+    assert.deepEqual(tail, ["20261218101000_milestone_4_registration.sql", "20261218101100_registration_lifecycle.sql"]);
+    // Milestone 4 must come after every earlier security migration it depends on.
+    assert.ok(files.indexOf("20261218100900_revoke_legal_guard_execute.sql") < files.indexOf("20261218101000_milestone_4_registration.sql"));
+
+    // Each rollback names a real migration: R_<letter>_<migration file>.
+    const rollbacks = readdirSync(rollbackDir).filter((f) => f.startsWith("R_") && f.endsWith(".sql"));
+    for (const r of rollbacks) {
+      const target = r.replace(/^R_[A-Z]_/, "");
+      assert.ok(files.includes(target), `${r} has no migration named ${target}`);
+    }
+    for (const m of ["20261218101000_milestone_4_registration.sql", "20261218101100_registration_lifecycle.sql"]) {
+      assert.ok(rollbacks.some((r) => r.endsWith(m)), `missing rollback for ${m}`);
+    }
   });
 });

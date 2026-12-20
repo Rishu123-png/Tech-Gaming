@@ -72,11 +72,22 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
           and has_function_privilege('authenticated', p.oid, 'execute')
         order by 1`,
     );
-    assert.deepEqual(rows.map((r) => r.sig), [
+    // Milestone 4 adds nine client RPCs. Each one checks auth.uid() itself and uses an empty search_path.
+    const expected = [
       "complete_my_onboarding(text,date,text,text,boolean)",
+      "create_squad(text)",
+      "get_my_registrations()",
+      "get_my_squads()",
+      "invite_to_squad(uuid,text)",
+      "list_my_squad_invitations()",
+      "register_solo(uuid)",
+      "register_squad(uuid,uuid)",
       "request_free_fire_uid_change(text,text)",
+      "respond_to_squad_invitation(uuid,boolean)",
       "set_my_free_fire_uid(text)",
-    ]);
+      "withdraw_registration(uuid)",
+    ];
+    assert.deepEqual(rows.map((r) => r.sig).sort(), expected.sort());
   });
 
   it("no SECURITY DEFINER function in public is executable by anon", async () => {
