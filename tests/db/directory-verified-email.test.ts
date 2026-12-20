@@ -70,9 +70,17 @@ describe("Migration A: post-migration behaviour", () => {
     await asRole(c, { role: "authenticated", uid: verified }, async (qq) => {
       const upd = await qq("update public.profiles set player_name = 'Vera Two' where id = $1 returning id", [verified]);
       assert.equal(upd.rowCount, 1, "verified self-update allowed by RLS");
-      // Clients cannot read player_directory.id (no column grant). Read through the public view, as a client would.
       const pid = (await qq("select public_id from public.profiles where id = $1", [verified])).rows[0].public_id;
-      const row = (await qq("select player_name from public.public_player_profiles where public_id = $1", [pid])).rows[0];
+      // H1: clients have no read access to the directory view. A savepoint keeps the transaction usable.
+      await c.query("savepoint h1_denied");
+      await assert.rejects(
+        qq("select player_name from public.public_player_profiles where public_id = $1", [pid]),
+        /permission denied/,
+      );
+      await c.query("rollback to savepoint h1_denied");
+      // The owner (not a client role) checks the refreshed row inside the same transaction.
+      await c.query("reset role");
+      const row = (await c.query("select player_name from public.player_directory where public_id = $1", [pid])).rows[0];
       assert.equal(row.player_name, "Vera Two", "directory row refreshed inside the same transaction");
     });
     assert.equal(await dirCount(c, verified), 1, "still exactly one directory row after rollback");

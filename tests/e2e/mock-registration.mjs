@@ -1,0 +1,260 @@
+// MOCK, TEST-ONLY in-memory model of the Milestone 4 / Round 13 registration RPCs.
+//
+// This is NOT the database. It exists so the browser tests can exercise the app's own UI, server
+// actions and error handling. Its rules mirror the DB rules in supabase/migrations/20261218101000,
+// 20261218101200 and 20261218101300 as they stand at this commit. Correctness of those rules is
+// verified ONLY by the real-PostgreSQL suite (tests/db). Never report results from this file as
+// real-database results.
+//
+// Error codes are returned the way PostgREST returns a RAISE: { code: "P0001", message: "<CODE>" }.
+
+import { randomUUID } from "node:crypto";
+
+const SQUAD_SIZE = 4;
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** @type {Map<string, any>} */ export const tournaments = new Map();
+/** @type {Map<string, any>} */ const registrations = new Map(); // id -> row
+/** @type {Map<string, any>} */ const teams = new Map(); // id -> { id, name, leader_id, created_at }
+/** @type {Map<string, Set<string>>} */ const teamMembers = new Map(); // team id -> Set(user id)
+/** @type {Map<string, any>} */ const invitations = new Map(); // id -> row
+/** @type {Map<string, Set<string>>} */ const consents = new Map(); // `${tid}|${teamId}` -> Set(user id)
+
+const deadlineOpen = (t) => t.status === "upcoming" && t.registration_deadline && Date.now() < Date.parse(t.registration_deadline);
+
+/** Seeds one published tournament for each format, for test setup. Returns the rows. */
+export function seedTournaments() {
+  tournaments.clear();
+  const base = { is_demo: false, starts_at: "2027-01-10T10:00:00Z", ends_at: "2027-01-12T10:00:00Z" };
+  const rows = [
+    { id: "00000000-0000-4000-8000-00000000a001", slug: "mock-solo-open", title: "MOCK Solo Cup", format: "solo", status: "upcoming", registration_deadline: new Date(Date.now() + 7 * 864e5).toISOString() },
+    { id: "00000000-0000-4000-8000-00000000a002", slug: "mock-squad-open", title: "MOCK Squad Clash", format: "squad", status: "upcoming", registration_deadline: new Date(Date.now() + 7 * 864e5).toISOString() },
+    { id: "00000000-0000-4000-8000-00000000a003", slug: "mock-solo-closed", title: "MOCK Closed Cup", format: "solo", status: "upcoming", registration_deadline: new Date(Date.now() - 864e5).toISOString() },
+  ];
+  for (const r of rows) tournaments.set(r.id, { ...base, ...r });
+  return rows;
+}
+
+export function resetRegistrations() {
+  registrations.clear(); teams.clear(); teamMembers.clear(); invitations.clear(); consents.clear();
+  seedTournaments();
+}
+
+function publicTournament(t) {
+  // Same columns the app reads. No slot or capacity field exists in the schema.
+  return { id: t.id, slug: t.slug, title: t.title, format: t.format, status: t.status, starts_at: t.starts_at, ends_at: t.ends_at, registration_deadline: t.registration_deadline };
+}
+
+/** Public tournament rows for the list and detail pages (non-draft, non-demo). */
+export function listTournamentsForPublic() {
+  return [...tournaments.values()].filter((t) => t.status !== "draft" && !t.is_demo).map(publicTournament);
+}
+
+/** Returns the public row for one id, or null, as getPublicTournament expects. */
+export function getTournamentForPublic(id) {
+  const t = tournaments.get(id);
+  return t && t.status !== "draft" && !t.is_demo ? publicTournament(t) : null;
+}
+
+function rosterOf(teamId, profiles) {
+  return [...(teamMembers.get(teamId) ?? [])].map((uid) => {
+    const p = profiles.get(uid);
+    const team = teams.get(teamId);
+    return { public_id: p.public_id, free_fire_ign: p.free_fire_ign, role: team.leader_id === uid ? "leader" : "member" };
+  }).sort((a, b) => a.public_id.localeCompare(b.public_id));
+}
+
+/** get_my_registrations(): the caller's own entries, with roster and a DB-side withdrawal flag. */
+export function myRegistrations(callerId, profiles) {
+  return [...registrations.values()]
+    .filter((r) => r.player_id === callerId || (r.team_id && teamMembers.get(r.team_id)?.has(callerId)))
+    .map((r) => {
+      const t = tournaments.get(r.tournament_id);
+      const isLeaderOrSolo = r.format === "solo" ? r.player_id === callerId : teams.get(r.team_id)?.leader_id === callerId;
+      return {
+        id: r.id, tournament_id: r.tournament_id, format: r.format, status: r.status, created_at: r.created_at,
+        tournament_title: t.title, registration_deadline: t.registration_deadline,
+        team_id: r.team_id, team_name: r.team_id ? teams.get(r.team_id).name : null,
+        can_withdraw: r.status === "submitted" && isLeaderOrSolo && deadlineOpen(t),
+        roster: r.roster,
+      };
+    }).sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+/** get_my_squads(): squads the caller belongs to. Invitations are listed for the leader only. */
+export function mySquads(callerId, profiles) {
+  return [...teamMembers.entries()].filter(([, set]) => set.has(callerId)).map(([teamId]) => {
+    const team = teams.get(teamId);
+    const isLeader = team.leader_id === callerId;
+    return {
+      team_id: teamId, name: team.name, role: isLeader ? "leader" : "member",
+      members: rosterOf(teamId, profiles),
+      invitations: isLeader ? [...invitations.values()].filter((i) => i.team_id === teamId && i.status === "pending" && Date.now() - Date.parse(i.created_at) < INVITE_TTL_MS).map((i) => ({ invitation_id: i.id, public_id: i.target_public_id })) : [],
+    };
+  });
+}
+
+/** list_my_squad_invitations(): pending, unexpired invitations addressed to the caller. */
+export function myInvitations(callerId, profiles) {
+  return [...invitations.values()].filter((i) => i.target_id === callerId && i.status === "pending" && Date.now() - Date.parse(i.created_at) < INVITE_TTL_MS)
+    // Same shape as list_my_squad_invitations() in migration 20261218101000: id, team, leader Player ID, created_at.
+    .map((i) => ({ invitation_id: i.id, team_name: teams.get(i.team_id).name, leader_public_id: profiles.get(teams.get(i.team_id).leader_id)?.public_id ?? null, created_at: i.created_at }));
+}
+
+function fail(res, sendJson, code) {
+  return sendJson(res, 400, { code: "P0001", message: code, details: null, hint: null });
+}
+
+/**
+ * Handles one registration RPC. Returns true when the name is handled here.
+ * `ctx` supplies sendJson, profiles (Map id -> profile row) and the caller.
+ */
+export function handleRegistrationRpc(name, body, caller, ctx) {
+  const { res, sendJson, profiles } = ctx;
+  const profile = profiles.get(caller.id);
+  const eligible = () => {
+    if (!profile || profile.account_status !== "active") return "ACCOUNT_NOT_ACTIVE";
+    if (!profile.onboarding_completed_at) return "ONBOARDING_INCOMPLETE";
+    if (!caller.email_confirmed_at) return "EMAIL_NOT_VERIFIED";
+    if (!profile.player_name) return "PLAYER_NAME_REQUIRED";
+    if (!profile.free_fire_ign) return "IGN_REQUIRED";
+    if (!profile.free_fire_uid) return "UID_REQUIRED";
+    if (!profile.instagram_username && !profile.kick_username) return "SOCIAL_HANDLE_REQUIRED";
+    return null;
+  };
+  const sendOk = (value) => { sendJson(res, 200, value); return true; };
+  const err = (code) => { fail(res, sendJson, code); return true; };
+
+  if (name === "register_solo") {
+    const t = tournaments.get(body.p_tournament_id);
+    if (!t) return err("REGISTRATION_NOT_AVAILABLE");
+    if (t.format !== "solo") return err("REGISTRATION_NOT_AVAILABLE");
+    if (t.status !== "upcoming" || !t.registration_deadline || !deadlineOpen(t)) return err("REGISTRATION_CLOSED");
+    const bad = eligible();
+    if (bad) return err(bad);
+    const active = [...registrations.values()].find((r) => r.tournament_id === t.id && r.player_id === caller.id);
+    if (active) return err("ALREADY_REGISTERED");
+    const id = randomUUID();
+    registrations.set(id, {
+      id, tournament_id: t.id, format: "solo", status: "submitted", player_id: caller.id, team_id: null,
+      created_at: new Date().toISOString(),
+      roster: [{ public_id: profile.public_id, free_fire_ign: profile.free_fire_ign, role: "solo" }],
+    });
+    return sendOk(id);
+  }
+
+  if (name === "withdraw_registration") {
+    const r = registrations.get(body.p_registration_id);
+    if (!r) return err("REGISTRATION_NOT_FOUND");
+    if (r.player_id !== caller.id && teams.get(r.team_id)?.leader_id !== caller.id) return err("REGISTRATION_NOT_FOUND");
+    if (!profile || profile.account_status !== "active") return err("ACCOUNT_NOT_ACTIVE");
+    if (r.status === "withdrawn") return err("ALREADY_WITHDRAWN");
+    const t = tournaments.get(r.tournament_id);
+    if (t.status !== "upcoming" || !deadlineOpen(t)) return err("WITHDRAWAL_CLOSED");
+    r.status = "withdrawn";
+    return sendOk(null);
+  }
+
+  if (name === "create_squad") {
+    const bad = eligible();
+    if (bad) return err(bad);
+    const n = String(body.p_name ?? "").trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9 _.-]{0,30}[A-Za-z0-9]$/.test(n)) return err("SQUAD_NAME_INVALID");
+    if ([...teams.values()].some((t) => t.name.toLowerCase() === n.toLowerCase())) return err("SQUAD_NAME_TAKEN");
+    const id = randomUUID();
+    teams.set(id, { id, name: n, leader_id: caller.id, created_at: new Date().toISOString() });
+    teamMembers.set(id, new Set([caller.id]));
+    return sendOk(id);
+  }
+
+  if (name === "invite_to_squad") {
+    const team = teams.get(body.p_team_id);
+    if (!team || team.leader_id !== caller.id) return err("TEAM_NOT_FOUND");
+    if (teamMembers.get(team.id).size >= SQUAD_SIZE) return err("SQUAD_FULL");
+    const target = [...profiles.values()].find((p) => p.public_id === body.p_player_public_id);
+    // Same message for unknown, ineligible and already-invited targets: no existence leak.
+    if (!target || !target.free_fire_ign || target.account_status !== "active" || !target.onboarding_completed_at) return err("PLAYER_UNAVAILABLE");
+    if (teamMembers.get(team.id).has(target.id)) return err("ALREADY_MEMBER");
+    const live = [...invitations.values()].filter((i) => i.team_id === team.id && i.status === "pending" && Date.now() - Date.parse(i.created_at) < INVITE_TTL_MS);
+    if (live.some((i) => i.target_id === target.id)) return err("ALREADY_INVITED");
+    if (live.length >= 3) return err("SQUAD_INVITATION_LIMIT");
+    const id = randomUUID();
+    invitations.set(id, { id, team_id: team.id, target_id: target.id, target_public_id: target.public_id, status: "pending", created_at: new Date().toISOString() });
+    return sendOk(id);
+  }
+
+  if (name === "respond_to_squad_invitation") {
+    const inv = invitations.get(body.p_invitation_id);
+    if (!inv || inv.target_id !== caller.id) return err("INVITATION_NOT_FOUND");
+    if (inv.status !== "pending") return err("INVITATION_NOT_FOUND");
+    if (Date.now() - Date.parse(inv.created_at) >= INVITE_TTL_MS) return err("INVITATION_EXPIRED");
+    if (body.p_accept) {
+      const bad = eligible();
+      if (bad) return err(bad);
+      if (teamMembers.get(inv.team_id).size >= SQUAD_SIZE) return err("SQUAD_FULL");
+      teamMembers.get(inv.team_id).add(caller.id);
+      inv.status = "accepted";
+    } else {
+      inv.status = "declined";
+    }
+    return sendOk(null);
+  }
+
+  if (name === "list_my_squad_invitations") return sendOk(myInvitations(caller.id, profiles));
+
+  if (name === "get_my_registrations") return sendOk(myRegistrations(caller.id, profiles));
+  if (name === "get_my_squads") return sendOk(mySquads(caller.id, profiles));
+
+  if (name === "register_squad") {
+    const t = tournaments.get(body.p_tournament_id);
+    const team = teams.get(body.p_team_id);
+    if (!t || t.format !== "squad") return err("REGISTRATION_NOT_AVAILABLE");
+    if (t.status !== "upcoming" || !deadlineOpen(t)) return err("REGISTRATION_CLOSED");
+    if (!team || team.leader_id !== caller.id) return err("TEAM_NOT_FOUND");
+    if (teamMembers.get(team.id).size !== SQUAD_SIZE) return err("SQUAD_NOT_FULL");
+    // Round 13 target: every roster member must pass the same eligibility checks. The DB reports the
+    // reason as detail (L4). The mock returns the code only, which is what Round 13 keeps in the UI.
+    for (const uid of teamMembers.get(team.id)) {
+      const p = profiles.get(uid);
+      const u = ctx.users.get(uid);
+      if (!p || p.account_status !== "active" || !p.onboarding_completed_at || !u?.email_confirmed_at || !p.player_name || !p.free_fire_ign || !p.free_fire_uid || (!p.instagram_username && !p.kick_username)) return err("ROSTER_NOT_ELIGIBLE");
+    }
+    const key = `${t.id}|${team.id}`;
+    const members = [...teamMembers.get(team.id)];
+    const agreed = consents.get(key) ?? new Set();
+    if (!members.every((m) => agreed.has(m))) return err("ROSTER_CONSENT_REQUIRED");
+    if ([...registrations.values()].some((r) => r.tournament_id === t.id && r.team_id === team.id && r.status === "submitted")) return err("ALREADY_REGISTERED");
+    const id = randomUUID();
+    registrations.set(id, {
+      id, tournament_id: t.id, format: "squad", status: "submitted", player_id: null, team_id: team.id,
+      created_at: new Date().toISOString(), roster: rosterOf(team.id, profiles),
+    });
+    return sendOk(id);
+  }
+
+  if (name === "grant_squad_registration_consent" || name === "revoke_squad_registration_consent") {
+    const t = tournaments.get(body.p_tournament_id);
+    if (!t || !teamMembers.get(body.p_team_id)?.has(caller.id)) return err("TEAM_NOT_FOUND");
+    if (!deadlineOpen(t)) return err("REGISTRATION_CLOSED");
+    const key = `${t.id}|${body.p_team_id}`;
+    const set = consents.get(key) ?? new Set();
+    if (name.startsWith("grant")) set.add(caller.id); else set.delete(caller.id);
+    consents.set(key, set);
+    return sendOk(null);
+  }
+
+  if (name === "get_squad_consent_status") {
+    const t = tournaments.get(body.p_tournament_id);
+    const team = teams.get(body.p_team_id);
+    if (!t || !team || !teamMembers.get(team.id)?.has(caller.id)) return sendOk(null);
+    const agreed = consents.get(`${t.id}|${team.id}`) ?? new Set();
+    const registered = [...registrations.values()].some((r) => r.tournament_id === t.id && r.team_id === team.id && r.status === "submitted");
+    return sendOk({
+      tournament_id: t.id, team_id: team.id, team_name: team.name, is_leader: team.leader_id === caller.id,
+      window_open: deadlineOpen(t), registered,
+      members: rosterOf(team.id, profiles).map((m) => ({ ...m, consented: [...teamMembers.get(team.id)].some((uid) => profiles.get(uid).public_id === m.public_id && agreed.has(uid)) })),
+    });
+  }
+
+  return false;
+}

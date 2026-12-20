@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type pg from "pg";
 import { freshDatabase, publishTestLegalVersions } from "./harness";
 import { backendPid, beginAs, openSession, waitUntilBlocked } from "./concurrency-helpers";
-import { asUser, makePlayer, makeSquad, makeTournament, type Q } from "./milestone-4-helpers";
+import { asUser, consentSquad, makePlayer, makeSquad, makeTournament, type Q } from "./milestone-4-helpers";
 
 /**
  * Milestone 4 Round 10: deterministic two-session races.
@@ -104,6 +104,8 @@ describe("Round 10 concurrency: two squad registrations involving the same playe
     const ys = await Promise.all(y);
     const teamX = await makeSquad(owner, lx, [...xs.slice(0, 2), shared], "Dup X");
     const teamY = await makeSquad(owner, ly, [...ys.slice(0, 2), shared], "Dup Y");
+    await consentSquad(owner, t, teamX, [lx, ...xs.slice(0, 2), shared]);
+    await consentSquad(owner, t, teamY, [ly, ...ys.slice(0, 2), shared]);
 
     const a = await openSession(name);
     const b = await openSession(name);
@@ -165,6 +167,7 @@ describe("Round 10 concurrency: acceptance racing a squad withdrawal", () => {
     await asUser(owner, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, m3.publicId]).then(async (r) => {
       await asUser(owner, m3.id, "select public.respond_to_squad_invitation($1, true)", [r.rows[0].id]);
     });
+    await consentSquad(owner, t, teamId, [leader, m1, m2, m3]);
     const regId = (await asUser(owner, leader.id, "select public.register_squad($1, $2) as id", [t, teamId])).rows[0].id as string;
 
     const a = await openSession(name);

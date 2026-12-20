@@ -10,6 +10,13 @@ import { asRole, createAuthUser, freshDatabase, inRollback, onboardingMeta, publ
  */
 
 let client: pg.Client;
+
+async function expectDenied(p: Promise<unknown>) {
+  await assert.rejects(p, (err: Error) => {
+    assert.match(err.message, /permission denied/);
+    return true;
+  });
+}
 const ids: Record<"alice" | "bob" | "carol" | "dana" | "unverified" | "suspended", string> = {} as never;
 let aliceTeamId: string;
 let publishedTournamentId: string;
@@ -109,8 +116,13 @@ describe("profile ownership (RLS)", () => {
     );
   });
 
-  it("the public view exposes only Player ID, name and IGN, and only for active onboarded players", async () => {
-    const rows = await asRole(client, { role: "anon" }, async (q) => (await q("select * from public.public_player_profiles")).rows);
+  it("H1: anonymous and signed-in clients cannot read the public directory view", async () => {
+    await expectDenied(asRole(client, { role: "anon" }, (q) => q("select * from public.public_player_profiles")));
+    await expectDenied(asRole(client, { role: "authenticated", uid: ids.alice }, (q) => q("select * from public.public_player_profiles")));
+  });
+
+  it("the directory view (owner check) exposes only Player ID, name and IGN, and only for active onboarded players", async () => {
+    const rows = (await client.query("select * from public.public_player_profiles")).rows;
     assert.ok(rows.length >= 2);
     for (const row of rows) {
       assert.deepEqual(Object.keys(row).sort(), ["free_fire_ign", "player_name", "public_id"]);
@@ -121,10 +133,8 @@ describe("profile ownership (RLS)", () => {
     assert.ok(!names.includes("Suspended Test"), "suspended accounts must not appear publicly");
   });
 
-  it("the public view does not leak UID, date of birth or contact fields even to the owner's own query", async () => {
-    const rows = await asRole(client, { role: "authenticated", uid: ids.bob }, async (q) =>
-      (await q("select * from public.public_player_profiles where public_id in (select public_id from public.profiles where id = $1)", [ids.alice])).rows,
-    );
+  it("the directory view does not expose UID, date of birth or contact fields (owner check)", async () => {
+    const rows = (await client.query("select * from public.public_player_profiles")).rows;
     for (const row of rows) {
       assert.ok(!("free_fire_uid" in row));
       assert.ok(!("date_of_birth" in row));

@@ -72,6 +72,13 @@ export async function makeTournament(q: Q, format: "solo" | "squad", opts: { sta
   return rows[0].id as string;
 }
 
+/** Every roster member grants consent for this squad's entry (M2). Each call runs as that member. */
+export async function consentSquad(c: pg.Client, tournamentId: string, teamId: string, members: Player[]) {
+  for (const m of members) {
+    await asUser(c, m.id, "select public.grant_squad_registration_consent($1, $2)", [tournamentId, teamId]);
+  }
+}
+
 export async function makeSquad(c: pg.Client, leader: Player, others: Player[], name: string): Promise<string> {
   const { rows } = await asUser(c, leader.id, "select public.create_squad($1) as id", [name]);
   const teamId = rows[0].id as string;

@@ -250,7 +250,7 @@ test.describe("dashboard", () => {
     await expect(page).toHaveURL(/\/dashboard$/);
 
     await page.goto("/dashboard/registrations");
-    await expect(page.getByRole("heading", { name: "No registrations yet" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No entries yet" })).toBeVisible();
     await page.goto("/dashboard/squads");
     await expect(page.getByRole("heading", { name: "You are not in a squad yet" })).toBeVisible();
     await page.goto("/dashboard/performance");

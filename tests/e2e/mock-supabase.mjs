@@ -5,11 +5,21 @@
 // It does NOT verify Supabase behaviour or Row Level Security; those are covered by tests/db
 // against real PostgreSQL. Never point production at this server.
 //
+// MOCK registration model (tests/e2e/mock-registration.mjs) covers the Milestone 4 / Round 13 RPCs
+// and the tournament reads. It is an in-memory stand-in and is NOT the database.
+//
 // Endpoints mimic the GoTrue (/auth/v1) and PostgREST (/rest/v1) shapes that supabase-js expects.
 // Verification and reset tokens are exposed at GET /__mailbox?email=... for the tests to read.
 
 import { createServer } from "node:http";
 import { randomUUID, randomBytes } from "node:crypto";
+import {
+  getTournamentForPublic,
+  handleRegistrationRpc,
+  listTournamentsForPublic,
+  resetRegistrations,
+  seedTournaments,
+} from "./mock-registration.mjs";
 
 const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 
@@ -116,11 +126,31 @@ const server = createServer(async (req, res) => {
   if (p === "/__reset" && req.method === "POST") {
     users.clear(); profiles.clear(); uidRequests.clear(); acceptances.clear(); mailbox.clear(); tokens.clear();
     legalPublished = false;
+    resetRegistrations();
     return sendJson(res, 200, { ok: true });
   }
   if (p === "/__set-legal" && req.method === "POST") {
     legalPublished = Boolean(body.published);
     return sendJson(res, 200, { published: legalPublished });
+  }
+  if (p === "/__seed-eligible" && req.method === "POST") {
+    // TEST-ONLY: a verified, onboarded player who passes every registration eligibility check.
+    // Sign-in works through the real login form with this password. The Player ID is returned for invitations.
+    const id = randomUUID();
+    const email = String(body.email ?? "").toLowerCase();
+    const created = new Date().toISOString();
+    users.set(id, { id, email, password: String(body.password ?? "Strong123"), email_confirmed_at: created, user_metadata: {}, created_at: created });
+    const publicId = pid();
+    profiles.set(id, {
+      id, public_id: publicId, role: "player", account_status: body.account_status ?? "active",
+      player_name: body.player_name ?? "Eligible Player", free_fire_ign: body.free_fire_ign ?? `Ign${publicId.slice(-4)}`,
+      free_fire_uid: body.free_fire_uid ?? "1234567890", instagram_username: body.instagram_username ?? "eligible.ig", kick_username: null,
+      date_of_birth: "1999-04-12", onboarding_completed_at: body.onboarded === false ? null : created, created_at: created,
+    });
+    return sendJson(res, 200, { id, public_id: publicId, email });
+  }
+  if (p === "/__seed-tournaments" && req.method === "POST") {
+    return sendJson(res, 200, seedTournaments());
   }
   if (p === "/__seed-incomplete" && req.method === "POST") {
     // A Google-style account: verified, no onboarding metadata.
@@ -268,6 +298,14 @@ const server = createServer(async (req, res) => {
       const rows = legalRows();
       return sendJson(res, 200, want === null ? rows : rows.filter((r) => String(r.is_current) === want));
     }
+    if (table === "tournaments" && req.method === "GET") {
+      const id = matchEq(url.searchParams, "id");
+      if (id) {
+        const row = getTournamentForPublic(id);
+        return single ? (row ? sendJson(res, 200, row) : sendJson(res, 406, { message: "no rows" })) : sendJson(res, 200, row ? [row] : []);
+      }
+      return sendJson(res, 200, listTournamentsForPublic());
+    }
     if (["registrations", "team_members"].includes(table) && req.method === "GET") {
       return sendJson(res, 200, []);
     }
@@ -280,6 +318,7 @@ const server = createServer(async (req, res) => {
 function handleRpc(name, body, caller, res) {
   const row = profiles.get(caller.id);
   const fail = (msg) => sendJson(res, 400, { code: "P0001", message: msg, details: null, hint: null });
+  if (handleRegistrationRpc(name, body, caller, { res, sendJson, profiles, users })) return;
   if (name === "complete_my_onboarding") {
     if (row.onboarding_completed_at) return fail("ONBOARDING_ALREADY_COMPLETE");
     if (!legalAccepts(body.p_terms_version)) return fail("TERMS_VERSION_NOT_CURRENT");

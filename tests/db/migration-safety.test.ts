@@ -151,8 +151,13 @@ describe("idempotency and ordering", () => {
     assert.equal(new Set(stamps).size, stamps.length, "migration timestamps must be unique");
     assert.deepEqual(stamps, [...stamps].sort(), "migrations must sort by timestamp");
 
-    const tail = files.slice(-2);
-    assert.deepEqual(tail, ["20261218101000_milestone_4_registration.sql", "20261218101100_registration_lifecycle.sql"]);
+    const tail = files.slice(-4);
+    assert.deepEqual(tail, [
+      "20261218101000_milestone_4_registration.sql",
+      "20261218101100_registration_lifecycle.sql",
+      "20261218101200_registration_read_identity.sql",
+      "20261218101300_registration_consent_and_hardening.sql",
+    ]);
     // Milestone 4 must come after every earlier security migration it depends on.
     assert.ok(files.indexOf("20261218100900_revoke_legal_guard_execute.sql") < files.indexOf("20261218101000_milestone_4_registration.sql"));
 
@@ -162,7 +167,12 @@ describe("idempotency and ordering", () => {
       const target = r.replace(/^R_[A-Z]_/, "");
       assert.ok(files.includes(target), `${r} has no migration named ${target}`);
     }
-    for (const m of ["20261218101000_milestone_4_registration.sql", "20261218101100_registration_lifecycle.sql"]) {
+    for (const m of [
+      "20261218101000_milestone_4_registration.sql",
+      "20261218101100_registration_lifecycle.sql",
+      "20261218101200_registration_read_identity.sql",
+      "20261218101300_registration_consent_and_hardening.sql",
+    ]) {
       assert.ok(rollbacks.some((r) => r.endsWith(m)), `missing rollback for ${m}`);
     }
   });

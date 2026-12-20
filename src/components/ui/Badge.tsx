@@ -1,7 +1,8 @@
 import { cn } from "@/lib/cn";
-import type { TournamentStatus } from "@/data/demo";
+/** Every status the database stores for a tournament (drafts are never shown to players). */
+export type BadgeTournamentStatus = "upcoming" | "live" | "completed" | "cancelled";
 
-const statusStyles: Record<TournamentStatus, { label: string; className: string; dot?: string }> = {
+const statusStyles: Record<BadgeTournamentStatus, { label: string; className: string; dot?: string }> = {
   upcoming: {
     label: "Upcoming",
     className: "border-blue/40 bg-blue/10 text-blue",
@@ -15,9 +16,13 @@ const statusStyles: Record<TournamentStatus, { label: string; className: string;
     label: "Completed",
     className: "border-line-strong bg-panel-raised text-mist",
   },
+  cancelled: {
+    label: "Cancelled",
+    className: "border-live/40 bg-panel-raised text-live",
+  },
 };
 
-export function StatusBadge({ status, className }: { status: TournamentStatus; className?: string }) {
+export function StatusBadge({ status, className }: { status: BadgeTournamentStatus; className?: string }) {
   const s = statusStyles[status];
   return (
     <span

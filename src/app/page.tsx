@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Hero } from "@/components/home/Hero";
-import { FeaturedTournament } from "@/components/home/FeaturedTournament";
-import { TournamentCategories } from "@/components/home/TournamentCategories";
 import { LeaderboardPreview } from "@/components/home/LeaderboardPreview";
 import { HowItWorks } from "@/components/home/HowItWorks";
 import { Community } from "@/components/home/Community";
@@ -17,12 +15,6 @@ export default function HomePage() {
   return (
     <>
       <Hero />
-      <Reveal>
-        <FeaturedTournament />
-      </Reveal>
-      <Reveal>
-        <TournamentCategories />
-      </Reveal>
       <Reveal>
         <LeaderboardPreview />
       </Reveal>

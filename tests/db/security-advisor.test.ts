@@ -72,18 +72,21 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
           and has_function_privilege('authenticated', p.oid, 'execute')
         order by 1`,
     );
-    // Milestone 4 adds nine client RPCs. Each one checks auth.uid() itself and uses an empty search_path.
+    // Milestone 4 adds nine client RPCs; Round 13 adds three consent RPCs. Each checks auth.uid() itself and uses an empty search_path.
     const expected = [
       "complete_my_onboarding(text,date,text,text,boolean)",
       "create_squad(text)",
       "get_my_registrations()",
       "get_my_squads()",
+      "get_squad_consent_status(uuid,uuid)",
+      "grant_squad_registration_consent(uuid,uuid)",
       "invite_to_squad(uuid,text)",
       "list_my_squad_invitations()",
       "register_solo(uuid)",
       "register_squad(uuid,uuid)",
       "request_free_fire_uid_change(text,text)",
       "respond_to_squad_invitation(uuid,boolean)",
+      "revoke_squad_registration_consent(uuid,uuid)",
       "set_my_free_fire_uid(text)",
       "withdraw_registration(uuid)",
     ];
@@ -135,9 +138,11 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
 });
 
 describe("public directory: anonymous reads with safe fields only", () => {
-  it("anonymous visitors can read the directory view", async () => {
-    const rows = await asRole(client, { role: "anon" }, async (q) => (await q("select * from public.public_player_profiles")).rows);
-    assert.ok(rows.some((r) => r.player_name === "Advisor Alice"));
+  it("anonymous visitors cannot read the directory view (H1: no anonymous Player ID enumeration)", async () => {
+    await expectFail(
+      asRole(client, { role: "anon" }, (q) => q("select * from public.public_player_profiles")),
+      /permission denied/,
+    );
   });
 
   it("anonymous visitors cannot read the directory's auth user id or any other column", async () => {

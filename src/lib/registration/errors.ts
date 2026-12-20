@@ -45,6 +45,7 @@ export const REGISTRATION_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   REGISTRATION_CLOSED: "Registration for this tournament has closed.",
   ALREADY_REGISTERED: "This player is already registered for this tournament.",
   ROSTER_NOT_ELIGIBLE: "One or more squad members aren't eligible yet. Check each member's profile.",
+  ROSTER_CONSENT_REQUIRED: "Every squad member must agree to this registration before the squad can enter.",
   REGISTRATION_NOT_FOUND: "That entry isn't available to you.",
   ALREADY_WITHDRAWN: "This entry has already been withdrawn.",
   WITHDRAWAL_CLOSED: "Withdrawal is closed for this tournament.",
