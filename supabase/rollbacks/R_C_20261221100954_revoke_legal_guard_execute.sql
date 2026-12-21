@@ -1,4 +1,4 @@
--- ROLLBACK for Migration C (20261218100900). Restores the pre-C client EXECUTE grants
+-- ROLLBACK for Migration C (20261221100954). Restores the pre-C client EXECUTE grants
 -- (PUBLIC plus the default Supabase client roles).
 begin;
 

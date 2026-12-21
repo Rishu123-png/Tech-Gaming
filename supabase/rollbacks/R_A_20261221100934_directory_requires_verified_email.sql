@@ -1,5 +1,5 @@
--- ROLLBACK for Migration A (20261218100700). Restores sync_player_directory and the
--- migration 20261218100600 backfill. Rows the stricter rule removed are re-added.
+-- ROLLBACK for Migration A (20261221100934). Restores sync_player_directory and the
+-- migration 20261221100925 backfill. Rows the stricter rule removed are re-added.
 begin;
 
 create or replace function public.sync_player_directory()

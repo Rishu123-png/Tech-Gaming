@@ -16,7 +16,7 @@ import { asRole, freshDatabase, inRollback } from "./harness";
  */
 
 let client: pg.Client;
-const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261218100500_harden_rls_auto_enable.sql"), "utf8");
+const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261221100906_harden_rls_auto_enable.sql"), "utf8");
 
 before(async () => {
   client = await freshDatabase();

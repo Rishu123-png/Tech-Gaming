@@ -1,5 +1,5 @@
--- ROLLBACK for Migration 20261218101200 (registration read identity).
--- Restores the 20261218101000 definition of get_my_registrations() (no tournament_id or team_id keys).
+-- ROLLBACK for Migration 20261221101054 (registration read identity).
+-- Restores the 20261221101031 definition of get_my_registrations() (no tournament_id or team_id keys).
 -- No data is changed. Grants are unchanged by CREATE OR REPLACE.
 begin;
 

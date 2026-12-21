@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type pg from "pg";
 import { freshDatabase, inRollback, publishTestLegalVersions } from "./harness";
 
-/** Migration C (20261218100900): revoke client EXECUTE on guard_legal_document_versions(). */
+/** Migration C (20261221100954): revoke client EXECUTE on guard_legal_document_versions(). */
 
 const FN = "public.guard_legal_document_versions()";
 
@@ -23,7 +23,7 @@ describe("Migration C: baseline vs post-migration EXECUTE", () => {
   let pre: pg.Client;
   let post: pg.Client;
   before(async () => {
-    pre = await freshDatabase({ database: "tech_gamer_c_pre", stopBefore: "20261218100900" });
+    pre = await freshDatabase({ database: "tech_gamer_c_pre", stopBefore: "20261221100954" });
     post = await freshDatabase({ database: "tech_gamer_c_post" });
   });
   after(async () => {

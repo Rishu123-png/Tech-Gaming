@@ -286,17 +286,17 @@ describe("Milestone 4 (R8): audit immutability and the read model", () => {
 
 describe("Milestone 4 (R8): migration ordering and rollback safety", () => {
   it("rollback E then D on an empty Milestone 4 schema restores the pre-Milestone 4 catalog", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_m4_rb_pre", stopBefore: "20261218101000" });
+    const pre = await freshDatabase({ database: "tech_gamer_m4_rb_pre", stopBefore: "20261221101031" });
     const post = await freshDatabase({ database: "tech_gamer_m4_rb_post" });
     clients.push(pre, post);
     // Round 21 migrations sit on top of 101400 and roll back first, newest first.
-    await post.query(rollback("R_J_20261218101600_player_lookup_limiter.sql"));
-    await post.query(rollback("R_I_20261218101500_public_standings.sql"));
-    await post.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql"));
-    await post.query(rollback("R_G_20261218101300_registration_consent_and_hardening.sql"));
-    await post.query(rollback("R_F_20261218101200_registration_read_identity.sql"));
-    await post.query(rollback("R_E_20261218101100_registration_lifecycle.sql"));
-    await post.query(rollback("R_D_20261218101000_milestone_4_registration.sql"));
+    await post.query(rollback("R_J_20261221101233_player_lookup_limiter.sql"));
+    await post.query(rollback("R_I_20261221101223_public_standings.sql"));
+    await post.query(rollback("R_H_20261221101206_squad_withdrawal_consent.sql"));
+    await post.query(rollback("R_G_20261221101131_registration_consent_and_hardening.sql"));
+    await post.query(rollback("R_F_20261221101054_registration_read_identity.sql"));
+    await post.query(rollback("R_E_20261221101045_registration_lifecycle.sql"));
+    await post.query(rollback("R_D_20261221101031_milestone_4_registration.sql"));
     const objs = async (c: pg.Client) =>
       (await c.query(
         `select 'fn:' || p.proname as o from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -316,7 +316,7 @@ describe("Milestone 4 (R8): migration ordering and rollback safety", () => {
     const p = await makePlayer(c, "rbr");
     await asUser(c, p.id, "select public.register_solo($1)", [t]);
 
-    await expectFail(c.query(rollback("R_E_20261218101100_registration_lifecycle.sql")), /ROLLBACK_REFUSED_DATA_PRESENT/);
+    await expectFail(c.query(rollback("R_E_20261221101045_registration_lifecycle.sql")), /ROLLBACK_REFUSED_DATA_PRESENT/);
     await c.query("rollback");
     const guards = await q(
       `select count(*)::int as n from pg_trigger
@@ -327,7 +327,7 @@ describe("Milestone 4 (R8): migration ordering and rollback safety", () => {
     assert.equal(guards.rows[0].n, 7, "all seven lifecycle triggers still exist");
     await expectFail(q("delete from public.registrations"), /REGISTRATION_RECORDS_ARE_PERMANENT/);
 
-    await expectFail(c.query(rollback("R_D_20261218101000_milestone_4_registration.sql")), /ROLLBACK_REFUSED_DATA_PRESENT/);
+    await expectFail(c.query(rollback("R_D_20261221101031_milestone_4_registration.sql")), /ROLLBACK_REFUSED_DATA_PRESENT/);
     await c.query("rollback");
     const still = await q("select count(*)::int as n from public.registration_members");
     assert.equal(still.rows[0].n, 1, "no data was removed");

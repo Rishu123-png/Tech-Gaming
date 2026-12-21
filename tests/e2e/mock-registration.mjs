@@ -1,8 +1,8 @@
 // MOCK, TEST-ONLY in-memory model of the Milestone 4 / Round 13 registration RPCs.
 //
 // This is NOT the database. It exists so the browser tests can exercise the app's own UI, server
-// actions and error handling. Its rules mirror the DB rules in supabase/migrations/20261218101000,
-// 20261218101200 and 20261218101300 as they stand at this commit. Correctness of those rules is
+// actions and error handling. Its rules mirror the DB rules in supabase/migrations/20261221101031,
+// 20261221101054 and 20261221101131 as they stand at this commit. Correctness of those rules is
 // verified ONLY by the real-PostgreSQL suite (tests/db). Never report results from this file as
 // real-database results.
 //
@@ -116,7 +116,7 @@ export function mySquads(callerId, profiles) {
 /** list_my_squad_invitations(): pending, unexpired invitations addressed to the caller. */
 export function myInvitations(callerId, profiles) {
   return [...invitations.values()].filter((i) => i.target_id === callerId && i.status === "pending" && Date.now() - Date.parse(i.created_at) < INVITE_TTL_MS)
-    // Same shape as list_my_squad_invitations() in migration 20261218101000: id, team, leader Player ID, created_at.
+    // Same shape as list_my_squad_invitations() in migration 20261221101031: id, team, leader Player ID, created_at.
     .map((i) => ({ invitation_id: i.id, team_name: teams.get(i.team_id).name, leader_public_id: profiles.get(teams.get(i.team_id).leader_id)?.public_id ?? null, created_at: i.created_at }));
 }
 
@@ -125,7 +125,7 @@ function fail(res, sendJson, code) {
 }
 
 // ---- Round 14 / 15: four-member withdrawal consent (MOCK) -------------------------------------------
-// Mirrors supabase/migrations/20261218101400 in check order and error codes. It is not the database.
+// Mirrors supabase/migrations/20261221101206 in check order and error codes. It is not the database.
 
 const WITHDRAWAL_TTL_MS = 72 * 60 * 60 * 1000;
 

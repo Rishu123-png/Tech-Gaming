@@ -114,7 +114,7 @@ describe("date of birth and age rules", () => {
   it("keeps the TypeScript thresholds in step with the database rules", () => {
     assert.equal(MIN_AGE_YEARS, 13);
     assert.equal(GUARDIAN_CONSENT_AGE, 18);
-    const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261218100100_functions_and_triggers.sql"), "utf8");
+    const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261221100823_functions_and_triggers.sql"), "utf8");
     assert.match(migration, /if v_age < 13 then/);
     assert.match(migration, /if v_age < 18 and not v_guardian then/);
   });
@@ -150,7 +150,7 @@ describe("sign-up and legal acceptance", () => {
   });
 
   it("the draft legal placeholder is labelled DRAFT and is not current in the seed", () => {
-    const seed = readFileSync(join(process.cwd(), "supabase/migrations/20261218100300_legal_draft_versions.sql"), "utf8");
+    const seed = readFileSync(join(process.cwd(), "supabase/migrations/20261221100847_legal_draft_versions.sql"), "utf8");
     assert.match(seed, /DRAFT/);
     assert.match(seed, /'draft', false, null/);
   });

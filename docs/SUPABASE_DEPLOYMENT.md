@@ -2,7 +2,7 @@
 
 Status:
 - **Migrations 1–6 are applied** to the hosted project. This is owner-reported. The sandbox cannot reach Supabase, so it was not verified from here.
-- **Migration 7 (`20261218100600`) is pending** owner review and approval. It has been tested only against local PostgreSQL 16.2, not the hosted project.
+- **Migration 7 (`20261221100925`) is pending** owner review and approval. It has been tested only against local PostgreSQL 16.2, not the hosted project.
 - Do not re-run migrations 1–6.
 
 - Project reference: `zmoahefcqjbfjtjlhggc`
@@ -47,23 +47,23 @@ select p.oid::regprocedure as fn, p.prosecdef as security_definer,
 ```
 
 **Interpreting `rls_auto_enable()`:**
-- If the function does **not** exist, migration `20261218100500` does nothing.
-- If it exists and an event trigger runs it, migration `20261218100500` removes EXECUTE from `public`, `anon` and `authenticated`. It does **not** drop or disable the event trigger. Local testing (`tests/db/rls-auto-enable.test.ts`) confirmed that the trigger still enables RLS on new tables after the revoke.
+- If the function does **not** exist, migration `20261221100906` does nothing.
+- If it exists and an event trigger runs it, migration `20261221100906` removes EXECUTE from `public`, `anon` and `authenticated`. It does **not** drop or disable the event trigger. Local testing (`tests/db/rls-auto-enable.test.ts`) confirmed that the trigger still enables RLS on new tables after the revoke.
 - Do not drop the event trigger or edit the function body without first reviewing its source (the `pg_get_functiondef` output) and agreeing the change.
 
 ### 2.0 Migration history (for reference)
 
 | # | File | Status | Purpose |
 |---|------|--------|---------|
-| 1 | `20261218100000_core_schema.sql` | applied (owner-reported) | Tables, constraints, indexes |
-| 2 | `20261218100100_functions_and_triggers.sql` | applied (owner-reported) | Functions, signup trigger on `auth.users`, guards |
-| 3 | `20261218100200_rls_and_grants.sql` | applied (owner-reported) | RLS, grants, public view |
-| 4 | `20261218100300_legal_draft_versions.sql` | applied (owner-reported) | DRAFT placeholders, **not current** |
-| 5 | `20261218100400_publish_gated_legal_versions.sql` | applied (owner-reported) | Only published versions can be current or accepted; published text is immutable |
-| 6 | `20261218100500_harden_rls_auto_enable.sql` | applied (owner-reported) | Removes client EXECUTE from `rls_auto_enable()` if it exists |
-| 7 | `20261218100600_security_advisor_remediation.sql` | **pending** | Public view becomes SECURITY INVOKER over a narrow `player_directory` table; helpers become SECURITY INVOKER; verification mirror on `profiles`; explicit EXECUTE grants. See `docs/SECURITY_ADVISOR.md` |
+| 1 | `20261221100750_core_schema.sql` | applied (owner-reported) | Tables, constraints, indexes |
+| 2 | `20261221100823_functions_and_triggers.sql` | applied (owner-reported) | Functions, signup trigger on `auth.users`, guards |
+| 3 | `20261221100838_rls_and_grants.sql` | applied (owner-reported) | RLS, grants, public view |
+| 4 | `20261221100847_legal_draft_versions.sql` | applied (owner-reported) | DRAFT placeholders, **not current** |
+| 5 | `20261221100858_publish_gated_legal_versions.sql` | applied (owner-reported) | Only published versions can be current or accepted; published text is immutable |
+| 6 | `20261221100906_harden_rls_auto_enable.sql` | applied (owner-reported) | Removes client EXECUTE from `rls_auto_enable()` if it exists |
+| 7 | `20261221100925_security_advisor_remediation.sql` | **pending** | Public view becomes SECURITY INVOKER over a narrow `player_directory` table; helpers become SECURITY INVOKER; verification mirror on `profiles`; explicit EXECUTE grants. See `docs/SECURITY_ADVISOR.md` |
 
-## 2. Production runbook for migration 7 (`20261218100600`)
+## 2. Production runbook for migration 7 (`20261221100925`)
 
 **Status of the hosted project (owner-reported, checked by the owner on the live project):**
 - migrations 1–6 applied;
@@ -76,10 +76,14 @@ The assistant that prepared this runbook **did not query the hosted project** an
 
 **Reviewed file (exact bytes to apply):**
 ```
-b3470ad6eeecc4038de69f14d158c53154e74d15cb5261893af515b494e09291  supabase/migrations/20261218100600_security_advisor_remediation.sql
-862b8c38ccfe8510c160a6076cd180fee8e7a0a0fb18ce504cc537edf0b6b45e  docs/sql/rollback-20261218100600.sql
+b3470ad6eeecc4038de69f14d158c53154e74d15cb5261893af515b494e09291  supabase/migrations/20261221100925_security_advisor_remediation.sql
+b459f230c409257e384e68a31c52f76a9bda082a7334fcbd6de408c733d57e10  docs/sql/rollback-20261221100925.sql
 ```
 Confirm with `sha256sum` on the file you will paste. If the hash differs, stop: the file is not the reviewed version.
+
+**Hash status (Round 25, not yet re-approved by the owner).** Both files were renamed, and their version-number comments were updated, so the reviewed hashes above no longer match the repo:
+- Migration: the committed file hashes to `d1ff741748e02fc91476c92fa851c3a6911ac914342b816c07661ead5d87a36d`. The `b3470ad6…` hash above is the owner's reviewed copy, outside the repo. The two differ only in comment lines (`100200` column-grant wording). Executable SQL is identical. Which copy is the reviewed one needs owner confirmation.
+- Rollback: the hash changed (`862b8c38…` → `b459f230…`) because one header comment now names the new version. Its SQL is unchanged. The owner must re-approve the new hash before this rollback is used.
 
 ### 2.1 Preconditions
 - Repository at commit `2303b3c` or later on `arena/2327ea08-tech-gaming`, with the file hashes above.
@@ -110,7 +114,7 @@ select evtname, evtenabled from pg_event_trigger order by evtname;
 Stop if the migration 7 objects already exist, if `auth.users` cannot be read, or if the event-trigger list is different from what you expected.
 
 ### 2.3 Apply (once)
-1. Open the file `supabase/migrations/20261218100600_security_advisor_remediation.sql` and check its hash.
+1. Open the file `supabase/migrations/20261221100925_security_advisor_remediation.sql` and check its hash.
 2. Paste the **whole file** into the SQL Editor and run it once.
 3. The file is one transaction (`begin` … `commit`). If any statement fails, the whole change is rolled back and the database is unchanged. Report the error. **Do not re-run the file without review.**
 
@@ -197,7 +201,7 @@ Email delivery and Google sign-in are not tested from this environment. Test the
 Use this if the verification in 2.4 fails and cannot be fixed by a small follow-up, or if the smoke test in 2.6 shows that sign-in, onboarding, or the public list is broken.
 
 1. Take a backup, or confirm the one from 2.1 is still good.
-2. Run `docs/sql/rollback-20261218100600.sql` **once**, in the SQL Editor, as one script. It is a single transaction. Its file hash is in the table above.
+2. Run `docs/sql/rollback-20261221100925.sql` **once**, in the SQL Editor, as one script. It is a single transaction. Its file hash is in the table above.
 3. Re-run the section 1 pre-flight queries and compare them with the recorded outputs. They should match the 2.2 state (no `player_directory`, no `email_verified_at`, `reloptions` null).
 
 **Effect of the rollback:**

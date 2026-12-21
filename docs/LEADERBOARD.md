@@ -2,7 +2,7 @@
 
 The leaderboard is read from the database. Each tournament has its own standings for Solo and Squad.
 The source is the `get_public_standings(p_tournament_id, p_format)` function
-(`supabase/migrations/20261218101500_public_standings.sql`). The app reads it through
+(`supabase/migrations/20261221101223_public_standings.sql`). The app reads it through
 `src/lib/leaderboard/queries.ts`.
 
 ## What counts

@@ -250,10 +250,10 @@ describe("Round 10: every raised error code has a safe player-facing message", (
     const { REGISTRATION_ERROR_MESSAGES } = await import("../../src/lib/registration/errors");
     const root = process.cwd();
     const sources = [
-      "supabase/migrations/20261218101000_milestone_4_registration.sql",
-      "supabase/migrations/20261218101100_registration_lifecycle.sql",
-      "supabase/migrations/20261218101200_registration_read_identity.sql",
-      "supabase/migrations/20261218101300_registration_consent_and_hardening.sql",
+      "supabase/migrations/20261221101031_milestone_4_registration.sql",
+      "supabase/migrations/20261221101045_registration_lifecycle.sql",
+      "supabase/migrations/20261221101054_registration_read_identity.sql",
+      "supabase/migrations/20261221101131_registration_consent_and_hardening.sql",
     ].map((f) => readFileSync(join(root, f), "utf8")).join("\n");
     const codes = new Set<string>();
     // Codes raised with RAISE, and codes returned by the eligibility helper.

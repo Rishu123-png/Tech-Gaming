@@ -246,12 +246,12 @@ describe("Round 21: rollback of the standings migration", () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const { migrationsDir: dir } = await import("./harness");
-    const pre = await freshDatabase({ database: "tech_gamer_r21_rbi_pre", stopBefore: "20261218101500" });
+    const pre = await freshDatabase({ database: "tech_gamer_r21_rbi_pre", stopBefore: "20261221101223" });
     const post = await freshDatabase({ database: "tech_gamer_r21_rbi_post" });
     try {
       // 101600 sits on top of 101500 and must roll back first. Its rollback is the reverse of its migration.
-      await post.query(readFileSync(join(dir, "..", "rollbacks", "R_J_20261218101600_player_lookup_limiter.sql"), "utf8"));
-      await post.query(readFileSync(join(dir, "..", "rollbacks", "R_I_20261218101500_public_standings.sql"), "utf8"));
+      await post.query(readFileSync(join(dir, "..", "rollbacks", "R_J_20261221101233_player_lookup_limiter.sql"), "utf8"));
+      await post.query(readFileSync(join(dir, "..", "rollbacks", "R_I_20261221101223_public_standings.sql"), "utf8"));
       const fns = async (cl: pg.Client) =>
         (await cl.query(
           `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as sig, md5(pg_get_functiondef(p.oid)) as def

@@ -218,7 +218,7 @@ describe("Round 21: rollback of the lookup limiter", () => {
   });
 
   test("rollback J restores the Milestone 4 invite_to_squad definition exactly and drops the attempt log", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_r21_rbj_pre", stopBefore: "20261218101600" });
+    const pre = await freshDatabase({ database: "tech_gamer_r21_rbj_pre", stopBefore: "20261221101233" });
     const post = await freshDatabase({ database: "tech_gamer_r21_rbj_post" });
     clients.push(pre, post);
     // Attempts recorded before rollback are discarded. They are a rate window, not business data.
@@ -226,7 +226,7 @@ describe("Round 21: rollback of the lookup limiter", () => {
     const leader = await makePlayer(post, "rbjL");
     const squad = await makeSquad(post, leader, [], "Rollback squad");
     await inviteRaw(post, leader.id, squad, "TG-000000");
-    await post.query(rollback("R_J_20261218101600_player_lookup_limiter.sql"));
+    await post.query(rollback("R_J_20261221101233_player_lookup_limiter.sql"));
 
     const def = async (cl: pg.Client) =>
       (await cl.query("select md5(pg_get_functiondef('public.invite_to_squad(uuid,text)'::regprocedure)) as d")).rows[0].d;

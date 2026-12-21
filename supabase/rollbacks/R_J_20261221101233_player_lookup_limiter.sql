@@ -1,4 +1,4 @@
--- Rollback for 20261218101600_player_lookup_limiter.sql.
+-- Rollback for 20261221101233_player_lookup_limiter.sql.
 -- Restores the Milestone 4 name: the core body becomes invite_to_squad again, returning uuid, with client execute.
 -- Drops the attempt log. Any recorded attempts are lost, which is acceptable because they are only a rate-limit window.
 drop function if exists public.prune_player_lookup_attempts(interval);

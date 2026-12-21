@@ -7,11 +7,11 @@ import { asRole, createAuthUser, freshDatabase, migrationsDir, onboardingMeta, p
 
 /**
  * Upgrade test: the state of a project that already has migrations 1–6 applied and real rows,
- * then migration 7 (`20261218100600`) is applied on top. This mirrors the hosted rollout.
+ * then migration 7 (`20261221100925`) is applied on top. This mirrors the hosted rollout.
  * Local PostgreSQL only; the hosted project is never touched by this suite.
  */
 
-const MIGRATION_7 = "20261218100600_security_advisor_remediation.sql";
+const MIGRATION_7 = "20261221100925_security_advisor_remediation.sql";
 const UPGRADE_DB = "tech_gamer_upgrade";
 
 let client: pg.Client;

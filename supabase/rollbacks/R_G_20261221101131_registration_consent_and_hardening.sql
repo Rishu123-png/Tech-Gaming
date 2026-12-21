@@ -1,6 +1,6 @@
--- ROLLBACK for Migration 20261218101300 (squad consent and registration hardening).
+-- ROLLBACK for Migration 20261221101131 (squad consent and registration hardening).
 --
--- Restores the 20261218101000 bodies of the five functions this migration replaced, drops the consent
+-- Restores the 20261221101031 bodies of the five functions this migration replaced, drops the consent
 -- RPCs and table, and restores the previous client grants on the directory and teams. Those grants
 -- reopen the findings H1 and L5. Use only as an emergency measure.
 --
@@ -16,7 +16,7 @@ begin
 end;
 $$;
 
--- Restore the 20261218101000 function bodies (byte-identical to that migration).
+-- Restore the 20261221101031 function bodies (byte-identical to that migration).
 create or replace function public.invite_to_squad(p_team_id uuid, p_player_public_id text)
 returns uuid
 language plpgsql

@@ -6,15 +6,15 @@ import type pg from "pg";
 import { asRole, createAuthUser, freshDatabase, migrationsDir, onboardingMeta, publishTestLegalVersions } from "./harness";
 
 /**
- * Rollout rehearsal for migration 20261218100600 on a database that already holds migrations 1-6 and data
+ * Rollout rehearsal for migration 20261221100925 on a database that already holds migrations 1-6 and data
  * (the hosted state). Covers: single apply, re-apply safety, the guard on the verification mirror,
  * the rollback script restoring the exact pre-migration catalog, and re-apply after rollback.
  * Local PostgreSQL only.
  */
 
 const repoRoot = join(migrationsDir, "..", "..");
-const MIGRATION_7 = "20261218100600_security_advisor_remediation.sql";
-const ROLLBACK = join(repoRoot, "docs", "sql", "rollback-20261218100600.sql");
+const MIGRATION_7 = "20261221100925_security_advisor_remediation.sql";
+const ROLLBACK = join(repoRoot, "docs", "sql", "rollback-20261221100925.sql");
 const FINGERPRINT = join(repoRoot, "tests", "db", "fixtures", "catalog-fingerprint.sql");
 const DB = "tech_gamer_rollout";
 

@@ -1,4 +1,4 @@
-# Security advisor remediation (migration `20261218100600`)
+# Security advisor remediation (migration `20261221100925`)
 
 Status: **prepared, not applied to hosted Supabase.** Applying it to production needs owner review first.
 
@@ -79,7 +79,7 @@ Nothing existing was disabled or modified. The migration adds three triggers (`p
 ## Production rollout
 
 The runbook (pre-flight, backup, apply, post-apply checks, smoke tests, rollback) is in
-`docs/SUPABASE_DEPLOYMENT.md`, section 2. The rollback script is `docs/sql/rollback-20261218100600.sql`. It is
+`docs/SUPABASE_DEPLOYMENT.md`, section 2. The rollback script is `docs/sql/rollback-20261221100925.sql`. It is
 not in `supabase/migrations`, so it cannot run automatically.
 
 Migration 7 is idempotent (a second run changes nothing; tested) and is wrapped in one transaction. It should still

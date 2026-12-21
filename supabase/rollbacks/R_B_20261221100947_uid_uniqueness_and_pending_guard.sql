@@ -1,5 +1,5 @@
--- ROLLBACK for Migration B (20261218100800). Restores the original set/request bodies
--- from 20261218100100 and drops the B indexes. Apply only if B has been applied.
+-- ROLLBACK for Migration B (20261221100947). Restores the original set/request bodies
+-- from 20261221100823 and drops the B indexes. Apply only if B has been applied.
 begin;
 drop index if exists public.uid_change_requests_one_pending_per_uid;
 drop index if exists public.profiles_free_fire_uid_unique;

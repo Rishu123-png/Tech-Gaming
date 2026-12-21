@@ -1,4 +1,4 @@
--- EMERGENCY ROLLBACK for migration 20261218100600_security_advisor_remediation.sql
+-- EMERGENCY ROLLBACK for migration 20261221100925_security_advisor_remediation.sql
 --
 -- NOT A MIGRATION. This file is in docs/sql on purpose, so it cannot run automatically.
 -- Run it by hand only after owner approval, once, as one script, after a backup.

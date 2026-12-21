@@ -49,7 +49,7 @@ after(async () => {
 
 describe("ownership and security settings are unchanged by CREATE OR REPLACE", () => {
   it("pre-A vs fully migrated: owner, SECURITY DEFINER and search_path are identical for every public function", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_s_pre", stopBefore: "20261218100700" });
+    const pre = await freshDatabase({ database: "tech_gamer_s_pre", stopBefore: "20261221100934" });
     const post = await freshDatabase({ database: "tech_gamer_s_post" });
     clients.push(pre, post);
     const a = byKey((await snapshot(pre)).fns as Record<string, unknown>[], "sig");
@@ -65,7 +65,7 @@ describe("ownership and security settings are unchanged by CREATE OR REPLACE", (
   });
 
   it("the intended definitions changed, and only those (plus the new indexes)", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_s_pre2", stopBefore: "20261218100700" });
+    const pre = await freshDatabase({ database: "tech_gamer_s_pre2", stopBefore: "20261221100934" });
     const post = await freshDatabase({ database: "tech_gamer_s_post2" });
     clients.push(pre, post);
     const a = byKey((await snapshot(pre)).fns as Record<string, unknown>[], "sig");
@@ -81,7 +81,7 @@ describe("ownership and security settings are unchanged by CREATE OR REPLACE", (
 
 describe("grants before and after", () => {
   it("only the intended EXECUTE grants changed (Migration C, and nothing else)", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_s_g_pre", stopBefore: "20261218100900" });
+    const pre = await freshDatabase({ database: "tech_gamer_s_g_pre", stopBefore: "20261221100954" });
     const post = await freshDatabase({ database: "tech_gamer_s_g_post" });
     clients.push(pre, post);
     const a = byKey((await snapshot(pre)).fns as Record<string, unknown>[], "sig");
@@ -96,13 +96,13 @@ describe("grants before and after", () => {
 
 describe("rollback restores the pre-migration state", () => {
   it("apply A+B+C, then rollback C, B, A: functions (definition, owner, privileges) and indexes match pre-A", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_r_pre", stopBefore: "20261218100700" });
+    const pre = await freshDatabase({ database: "tech_gamer_r_pre", stopBefore: "20261221100934" });
     // Scoped to the pre-Milestone 4 chain: Milestone 4 has its own rollback tests.
-    const post = await freshDatabase({ database: "tech_gamer_r_post", stopBefore: "20261218101000" });
+    const post = await freshDatabase({ database: "tech_gamer_r_post", stopBefore: "20261221101031" });
     clients.push(pre, post);
-    await post.query(rollback("R_C_20261218100900_revoke_legal_guard_execute.sql"));
-    await post.query(rollback("R_B_20261218100800_uid_uniqueness_and_pending_guard.sql"));
-    await post.query(rollback("R_A_20261218100700_directory_requires_verified_email.sql"));
+    await post.query(rollback("R_C_20261221100954_revoke_legal_guard_execute.sql"));
+    await post.query(rollback("R_B_20261221100947_uid_uniqueness_and_pending_guard.sql"));
+    await post.query(rollback("R_A_20261221100934_directory_requires_verified_email.sql"));
     const a = await snapshot(pre);
     const b = await snapshot(post);
     assert.deepEqual(b.idx, a.idx, "indexes restored");
@@ -113,14 +113,14 @@ describe("rollback restores the pre-migration state", () => {
 
 describe("rollback B does not touch future Milestone 5 objects", () => {
   it("a review function created later (sentinel) survives rollback B; pre-B state is restored", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_r_b_pre", stopBefore: "20261218100800" });
+    const pre = await freshDatabase({ database: "tech_gamer_r_b_pre", stopBefore: "20261221100947" });
     // Post = A and B applied, C not applied (so the only difference from pre is B).
-    const post = await freshDatabase({ database: "tech_gamer_r_b_post", stopBefore: "20261218100900" });
+    const post = await freshDatabase({ database: "tech_gamer_r_b_post", stopBefore: "20261221100954" });
     clients.push(pre, post);
     // Sentinel for the future admin-review function (not created by any migration in this repo).
     await post.query(`create function public.review_free_fire_uid_change(p_request_id uuid, p_approve boolean)
       returns text language sql as $$ select 'sentinel'::text $$`);
-    await post.query(rollback("R_B_20261218100800_uid_uniqueness_and_pending_guard.sql"));
+    await post.query(rollback("R_B_20261221100947_uid_uniqueness_and_pending_guard.sql"));
     const exists = await post.query("select 1 from pg_proc where proname = 'review_free_fire_uid_change'");
     assert.equal(exists.rowCount, 1, "future function must survive rollback B");
     const a = await snapshot(pre);
@@ -136,9 +136,9 @@ describe("idempotency and ordering", () => {
     const db = await freshDatabase({ database: "tech_gamer_idem" });
     clients.push(db);
     const before = await snapshot(db);
-    await db.query(readFileSync(migration("20261218100700_directory_requires_verified_email.sql"), "utf8"));
-    await db.query(readFileSync(migration("20261218100800_uid_uniqueness_and_pending_guard.sql"), "utf8"));
-    await db.query(readFileSync(migration("20261218100900_revoke_legal_guard_execute.sql"), "utf8"));
+    await db.query(readFileSync(migration("20261221100934_directory_requires_verified_email.sql"), "utf8"));
+    await db.query(readFileSync(migration("20261221100947_uid_uniqueness_and_pending_guard.sql"), "utf8"));
+    await db.query(readFileSync(migration("20261221100954_revoke_legal_guard_execute.sql"), "utf8"));
     assert.deepEqual(await snapshot(db), before);
   });
 
@@ -151,18 +151,23 @@ describe("idempotency and ordering", () => {
     assert.equal(new Set(stamps).size, stamps.length, "migration timestamps must be unique");
     assert.deepEqual(stamps, [...stamps].sort(), "migrations must sort by timestamp");
 
-    const tail = files.slice(-7);
+    // Milestone 4 is the seven files after the earlier security migrations. The client-write revoke for the
+    // directory view (20261221105626) was added after Milestone 4 and is the last migration by design.
+    const tail = files.slice(-8);
     assert.deepEqual(tail, [
-      "20261218101000_milestone_4_registration.sql",
-      "20261218101100_registration_lifecycle.sql",
-      "20261218101200_registration_read_identity.sql",
-      "20261218101300_registration_consent_and_hardening.sql",
-      "20261218101400_squad_withdrawal_consent.sql",
-      "20261218101500_public_standings.sql",
-      "20261218101600_player_lookup_limiter.sql",
+      "20261221101031_milestone_4_registration.sql",
+      "20261221101045_registration_lifecycle.sql",
+      "20261221101054_registration_read_identity.sql",
+      "20261221101131_registration_consent_and_hardening.sql",
+      "20261221101206_squad_withdrawal_consent.sql",
+      "20261221101223_public_standings.sql",
+      "20261221101233_player_lookup_limiter.sql",
+      "20261221105626_revoke_public_player_profiles_client_writes.sql",
     ]);
     // Milestone 4 must come after every earlier security migration it depends on.
-    assert.ok(files.indexOf("20261218100900_revoke_legal_guard_execute.sql") < files.indexOf("20261218101000_milestone_4_registration.sql"));
+    assert.ok(files.indexOf("20261221100954_revoke_legal_guard_execute.sql") < files.indexOf("20261221101031_milestone_4_registration.sql"));
+    // The view revoke must come after the migration that created the view (security_advisor_remediation).
+    assert.ok(files.indexOf("20261221100925_security_advisor_remediation.sql") < files.indexOf("20261221105626_revoke_public_player_profiles_client_writes.sql"));
 
     // Each rollback names a real migration: R_<letter>_<migration file>.
     const rollbacks = readdirSync(rollbackDir).filter((f) => f.startsWith("R_") && f.endsWith(".sql"));
@@ -171,13 +176,13 @@ describe("idempotency and ordering", () => {
       assert.ok(files.includes(target), `${r} has no migration named ${target}`);
     }
     for (const m of [
-      "20261218101000_milestone_4_registration.sql",
-      "20261218101100_registration_lifecycle.sql",
-      "20261218101200_registration_read_identity.sql",
-      "20261218101300_registration_consent_and_hardening.sql",
-      "20261218101400_squad_withdrawal_consent.sql",
-      "20261218101500_public_standings.sql",
-      "20261218101600_player_lookup_limiter.sql",
+      "20261221101031_milestone_4_registration.sql",
+      "20261221101045_registration_lifecycle.sql",
+      "20261221101054_registration_read_identity.sql",
+      "20261221101131_registration_consent_and_hardening.sql",
+      "20261221101206_squad_withdrawal_consent.sql",
+      "20261221101223_public_standings.sql",
+      "20261221101233_player_lookup_limiter.sql",
     ]) {
       assert.ok(rollbacks.some((r) => r.endsWith(m)), `missing rollback for ${m}`);
     }

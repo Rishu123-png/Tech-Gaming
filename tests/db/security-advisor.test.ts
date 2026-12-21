@@ -4,7 +4,7 @@ import type pg from "pg";
 import { asRole, createAuthUser, freshDatabase, inRollback, onboardingMeta, publishTestLegalVersions } from "./harness";
 
 /**
- * Regression tests for the Supabase security advisor remediation (migration 20261218100600).
+ * Regression tests for the Supabase security advisor remediation (migration 20261221100925).
  * Local PostgreSQL only. Client checks run as the real roles (anon / authenticated) inside
  * rolled-back transactions.
  */

@@ -1,10 +1,10 @@
--- ROLLBACK for Migration 20261218101400 (four-member consent for squad withdrawal).
+-- ROLLBACK for Migration 20261221101206 (four-member consent for squad withdrawal).
 --
--- Restores the 20261218101300 bodies of withdraw_registration and the 20261218101200 body of
+-- Restores the 20261221101131 bodies of withdraw_registration and the 20261221101054 body of
 -- get_my_registrations (byte-identical to those migrations), then drops the withdrawal RPCs and tables.
 --
 -- REFUSES when any withdrawal request exists. There is no override switch.
--- Run this rollback BEFORE R_G, R_F, R_E and R_D: R_G restores the 20261218101000 withdrawal body.
+-- Run this rollback BEFORE R_G, R_F, R_E and R_D: R_G restores the 20261221101031 withdrawal body.
 begin;
 
 do $$

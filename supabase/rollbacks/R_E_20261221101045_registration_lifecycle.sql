@@ -1,4 +1,4 @@
--- ROLLBACK for Migration 20261218101100 (registration lifecycle guards).
+-- ROLLBACK for Migration 20261221101045 (registration lifecycle guards).
 --
 -- Removes the lifecycle triggers and guard functions, which weakens withdrawal finality and
 -- append-only audit. Because that protection is lost, this rollback REFUSES to run whenever

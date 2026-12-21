@@ -401,17 +401,17 @@ describe("Round 14: rollback R_H", () => {
     const c = await setup("tech_gamer_r14_rbh_refuse");
     const s = await registeredSquad(c, "rf");
     await raiseRequest(c, s.leader, s.reg);
-    await assert.rejects(c.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql")), /ROLLBACK_REFUSED_DATA_PRESENT/);
+    await assert.rejects(c.query(rollback("R_H_20261221101206_squad_withdrawal_consent.sql")), /ROLLBACK_REFUSED_DATA_PRESENT/);
   });
 
-  it("on an empty database it restores the 20261218101300 definitions of the two replaced functions", async () => {
-    const pre = await freshDatabase({ database: "tech_gamer_r14_rbh_pre", stopBefore: "20261218101400" });
+  it("on an empty database it restores the 20261221101131 definitions of the two replaced functions", async () => {
+    const pre = await freshDatabase({ database: "tech_gamer_r14_rbh_pre", stopBefore: "20261221101206" });
     const post = await freshDatabase({ database: "tech_gamer_r14_rbh_post" });
     clients.push(pre, post);
     // Round 21 migrations sit on top of 101400 and roll back first, newest first.
-    await post.query(rollback("R_J_20261218101600_player_lookup_limiter.sql"));
-    await post.query(rollback("R_I_20261218101500_public_standings.sql"));
-    await post.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql"));
+    await post.query(rollback("R_J_20261221101233_player_lookup_limiter.sql"));
+    await post.query(rollback("R_I_20261221101223_public_standings.sql"));
+    await post.query(rollback("R_H_20261221101206_squad_withdrawal_consent.sql"));
     const def = async (c: pg.Client, sig: string) =>
       (await c.query("select md5(pg_get_functiondef($1::regprocedure)) as d", [sig])).rows[0].d;
     for (const sig of ["public.withdraw_registration(uuid)", "public.get_my_registrations()"]) {

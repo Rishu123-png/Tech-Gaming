@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type pg from "pg";
 import { asRole, createAuthUser, freshDatabase, onboardingMeta, publishTestLegalVersions } from "./harness";
 
-/** Migration A (20261218100700): directory publication requires a verified email. */
+/** Migration A (20261221100934): directory publication requires a verified email. */
 
 const dirCount = async (q: pg.Client, id: string) =>
   Number((await q.query("select count(*)::int as n from public.player_directory where id = $1", [id])).rows[0].n);
@@ -11,7 +11,7 @@ const dirCount = async (q: pg.Client, id: string) =>
 describe("Migration A: baseline (stopBefore A) shows the gap", () => {
   let pre: pg.Client;
   before(async () => {
-    pre = await freshDatabase({ database: "tech_gamer_pre_a", stopBefore: "20261218100700" });
+    pre = await freshDatabase({ database: "tech_gamer_pre_a", stopBefore: "20261221100934" });
     await publishTestLegalVersions((s, p) => pre.query(s, p));
   });
   after(async () => pre?.end());

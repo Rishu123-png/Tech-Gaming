@@ -1,6 +1,6 @@
--- ROLLBACK for Migration 20261218101000 (Milestone 4 registration schema and RPCs).
+-- ROLLBACK for Migration 20261221101031 (Milestone 4 registration schema and RPCs).
 -- Refuses to run if any registration, roster, audit or invitation data exists. It never deletes entries.
--- Apply 20261218101100's rollback (R_E) first, so the lifecycle guards are removed before this runs.
+-- Apply 20261221101045's rollback (R_E) first, so the lifecycle guards are removed before this runs.
 -- Teams and team_members created by create_squad are existing tables and are left in place.
 -- Orphaned squad data: squads that were created but never registered remain in teams and team_members after this rollback.
 begin;

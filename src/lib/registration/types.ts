@@ -1,6 +1,6 @@
 /**
- * Shapes returned by the Milestone 4 database functions (see supabase/migrations/20261218101000,
- * 20261218101200 and 20261218101300). Keep these in step with the SQL. No UIDs or account ids appear here.
+ * Shapes returned by the Milestone 4 database functions (see supabase/migrations/20261221101031,
+ * 20261221101054 and 20261221101131). Keep these in step with the SQL. No UIDs or account ids appear here.
  */
 
 export type TournamentFormat = "solo" | "squad";

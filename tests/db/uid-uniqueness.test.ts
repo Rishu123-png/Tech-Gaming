@@ -9,7 +9,7 @@ import {
 } from "./harness";
 import { backendPid, beginAs, openSession, waitUntilBlocked } from "./concurrency-helpers";
 
-/** Migration 20261218100800: UID uniqueness and pending-request guard. */
+/** Migration 20261221100947: UID uniqueness and pending-request guard. */
 
 type Ids = Record<"alice" | "bob" | "carol" | "frank" | "gina" | "dana" | "sam" | "eve", string>;
 
