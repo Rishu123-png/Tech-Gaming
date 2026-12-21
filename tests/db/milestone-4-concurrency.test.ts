@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type pg from "pg";
 import { freshDatabase, publishTestLegalVersions } from "./harness";
 import { backendPid, beginAs, openSession, waitUntilBlocked } from "./concurrency-helpers";
-import { asUser, consentSquad, makePlayer, makeSquad, makeTournament, type Q } from "./milestone-4-helpers";
+import { asUser, consentSquad, expectFail, makePlayer, makeSquad, makeTournament, type Q } from "./milestone-4-helpers";
 
 /**
  * Milestone 4 Round 10: deterministic two-session races.
@@ -150,8 +150,8 @@ describe("Round 10 concurrency: two withdrawals of the same entry", () => {
   });
 });
 
-describe("Round 10 concurrency: acceptance racing a squad withdrawal", () => {
-  it("an acceptance that waits on a squad withdrawal sees the committed state and cannot add a member", async () => {
+describe("Round 10 concurrency: acceptance against a full squad after consent withdrawal", () => {
+  it("a completed four-member withdrawal does not free a seat, so an acceptance is refused as SQUAD_FULL", async () => {
     const { owner, name } = await setup("tech_gamer_r10_conc_accept");
     const q: Q = (s, p) => owner.query(s, p);
     const t = await makeTournament(q, "squad");
@@ -170,18 +170,13 @@ describe("Round 10 concurrency: acceptance racing a squad withdrawal", () => {
     await consentSquad(owner, t, teamId, [leader, m1, m2, m3]);
     const regId = (await asUser(owner, leader.id, "select public.register_squad($1, $2) as id", [t, teamId])).rows[0].id as string;
 
-    const a = await openSession(name);
-    const b = await openSession(name);
-    clients.push(a, b);
-    try {
-      await beginAs(a, leader.id);
-      await a.query("select public.withdraw_registration($1)", [regId]);
-      const err = await raceOnLock(a, b, p.id, "select public.respond_to_squad_invitation($1, true)", [inv], () => a.query("commit").then(() => {}));
-      assert.ok(err, "acceptance must not succeed against a full squad");
-      assert.equal(err!.message, "SQUAD_FULL", "the acceptance sees four members after the withdrawal committed");
-    } finally {
-      await a.query("rollback").catch(() => {});
+    // Round 14: a squad withdrawal needs all four members to approve. The leader's direct withdrawal is refused.
+    const { rows: wr } = await asUser(owner, leader.id, "select public.request_squad_withdrawal($1) as id", [regId]);
+    for (const m of [leader, m1, m2, m3]) {
+      await asUser(owner, m.id, "select public.respond_to_withdrawal_request($1, true)", [wr[0].id]);
     }
+    // The withdrawal does not free a seat, so the squad stays full and a new member is refused.
+    await expectFail(asUser(owner, p.id, "select public.respond_to_squad_invitation($1, true)", [inv]), /SQUAD_FULL/);
     const members = await q("select count(*)::int as n from public.team_members where team_id = $1", [teamId]);
     assert.equal(members.rows[0].n, 4);
     const reg = await q("select status from public.registrations where id = $1", [regId]);

@@ -57,9 +57,11 @@ describe("Milestone 4 (R8): schema, RLS and grants", () => {
       `select p.proname, p.proconfig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public' and p.prosecdef
           and p.proname in ('create_squad','invite_to_squad','respond_to_squad_invitation','list_my_squad_invitations',
-                            'get_my_squads','register_solo','register_squad','withdraw_registration','get_my_registrations')`,
+                            'get_my_squads','register_solo','register_squad','withdraw_registration','get_my_registrations',
+                            'request_squad_withdrawal','respond_to_withdrawal_request','list_my_withdrawal_requests')`,
     );
-    assert.equal(rows.length, 9);
+    // Round 14 adds three withdrawal RPCs to the nine Milestone 4 functions.
+    assert.equal(rows.length, 12);
     for (const r of rows) assert.deepEqual(r.proconfig, ['search_path=""'], `${r.proname} search_path`);
   });
 
@@ -287,6 +289,7 @@ describe("Milestone 4 (R8): migration ordering and rollback safety", () => {
     const pre = await freshDatabase({ database: "tech_gamer_m4_rb_pre", stopBefore: "20261218101000" });
     const post = await freshDatabase({ database: "tech_gamer_m4_rb_post" });
     clients.push(pre, post);
+    await post.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql"));
     await post.query(rollback("R_G_20261218101300_registration_consent_and_hardening.sql"));
     await post.query(rollback("R_F_20261218101200_registration_read_identity.sql"));
     await post.query(rollback("R_E_20261218101100_registration_lifecycle.sql"));

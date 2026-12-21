@@ -4,7 +4,7 @@ import { CalendarClock } from "lucide-react";
 import { getPlayerState } from "@/lib/auth/state";
 import { getMyRegistrations, listPublicTournaments } from "@/lib/registration/queries";
 import {
-  LEADER_ONLY_WITHDRAWAL,
+  SQUAD_CONSENT_WITHDRAWAL,
   WITHDRAWAL_WARNING,
   closedMessage,
   entryStatusLabel,
@@ -160,7 +160,7 @@ function EntryCard({ entry: r, now }: { entry: MyRegistration; now: Date }) {
     : r.format === "squad" && !r.can_withdraw
       ? deadlinePassed
         ? "Withdrawal is closed because the registration deadline has passed."
-        : LEADER_ONLY_WITHDRAWAL
+        : SQUAD_CONSENT_WITHDRAWAL
       : deadlinePassed
         ? "Withdrawal is closed because the registration deadline has passed."
         : "Withdrawal isn't available for this entry right now. It is open only to the solo player or the squad leader, before the deadline, while the tournament is upcoming.";

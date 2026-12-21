@@ -125,7 +125,15 @@ describe("Round 13 (L2): withdrawal authorisation does not trust a stale lookup"
       asUser(c, members[0].id, "select public.withdraw_registration($1)", [regId]),
       /REGISTRATION_NOT_FOUND/,
     );
-    await asUser(c, leader.id, "select public.withdraw_registration($1)", [regId]);
+    // Round 14: the leader cannot withdraw a squad directly. Four approvals complete it.
+    await assert.rejects(
+      asUser(c, leader.id, "select public.withdraw_registration($1)", [regId]),
+      /SQUAD_WITHDRAWAL_REQUIRES_CONSENT/,
+    );
+    const { rows: wr } = await asUser(c, leader.id, "select public.request_squad_withdrawal($1) as id", [regId]);
+    for (const m of roster) {
+      await asUser(c, m.id, "select public.respond_to_withdrawal_request($1, true)", [wr[0].id]);
+    }
     const after2 = await q("select status from public.registrations where id = $1", [regId]);
     assert.equal(after2.rows[0].status, "withdrawn");
   });

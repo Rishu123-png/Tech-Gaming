@@ -75,7 +75,8 @@ export function myRegistrations(callerId, profiles) {
         id: r.id, tournament_id: r.tournament_id, format: r.format, status: r.status, created_at: r.created_at,
         tournament_title: t.title, registration_deadline: t.registration_deadline,
         team_id: r.team_id, team_name: r.team_id ? teams.get(r.team_id).name : null,
-        can_withdraw: r.status === "submitted" && isLeaderOrSolo && deadlineOpen(t),
+        // MOCK: mirrors the Round 14 DB rule. Squad entries leave only through four-member consent.
+        can_withdraw: r.format === "solo" && r.status === "submitted" && isLeaderOrSolo && deadlineOpen(t),
         roster: r.roster,
       };
     }).sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -149,6 +150,8 @@ export function handleRegistrationRpc(name, body, caller, ctx) {
     if (r.player_id !== caller.id && teams.get(r.team_id)?.leader_id !== caller.id) return err("REGISTRATION_NOT_FOUND");
     if (!profile || profile.account_status !== "active") return err("ACCOUNT_NOT_ACTIVE");
     if (r.status === "withdrawn") return err("ALREADY_WITHDRAWN");
+    // MOCK: the real RPC refuses squad entries here (Round 14).
+    if (r.format === "squad") return err("SQUAD_WITHDRAWAL_REQUIRES_CONSENT");
     const t = tournaments.get(r.tournament_id);
     if (t.status !== "upcoming" || !deadlineOpen(t)) return err("WITHDRAWAL_CLOSED");
     r.status = "withdrawn";

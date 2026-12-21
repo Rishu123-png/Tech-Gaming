@@ -72,7 +72,7 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
           and has_function_privilege('authenticated', p.oid, 'execute')
         order by 1`,
     );
-    // Milestone 4 adds nine client RPCs; Round 13 adds three consent RPCs. Each checks auth.uid() itself and uses an empty search_path.
+    // Milestone 4 adds nine client RPCs; Round 13 adds three consent RPCs; Round 14 adds three withdrawal-consent RPCs. Each checks auth.uid() itself and uses an empty search_path.
     const expected = [
       "complete_my_onboarding(text,date,text,text,boolean)",
       "create_squad(text)",
@@ -82,8 +82,11 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
       "grant_squad_registration_consent(uuid,uuid)",
       "invite_to_squad(uuid,text)",
       "list_my_squad_invitations()",
+      "list_my_withdrawal_requests()",
       "register_solo(uuid)",
       "register_squad(uuid,uuid)",
+      "request_squad_withdrawal(uuid)",
+      "respond_to_withdrawal_request(uuid,boolean)",
       "request_free_fire_uid_change(text,text)",
       "respond_to_squad_invitation(uuid,boolean)",
       "revoke_squad_registration_consent(uuid,uuid)",
