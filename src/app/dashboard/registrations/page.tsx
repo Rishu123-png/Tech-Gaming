@@ -50,7 +50,7 @@ export default async function RegistrationsPage() {
         <h1 className="font-display text-4xl font-extrabold uppercase sm:text-5xl">My registrations</h1>
         <p className="mt-3 max-w-3xl text-base leading-relaxed text-mist">
           Enter solo tournaments here. Squad entries are made by the squad leader from{" "}
-          <Link href="/dashboard/squads" className="font-semibold text-blue underline-offset-4 hover:underline">
+          <Link href="/dashboard/squads" className="-my-1 py-1 font-semibold text-blue underline-offset-4 hover:underline">
             My squads
           </Link>
           . Withdrawal is permanent.

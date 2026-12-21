@@ -39,10 +39,10 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-ink">
-      <Container as="nav" className="flex h-16 items-center justify-between gap-4 md:h-[72px]" aria-label="Main">
+      <Container as="nav" className="flex h-16 items-center justify-between gap-4 lg:h-[72px]" aria-label="Main">
         <Logo />
 
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="hidden items-center gap-1 lg:flex">
           {primaryNav.map((item) => {
             const active = isActive(pathname, item.href);
             return (
@@ -63,7 +63,7 @@ export function SiteHeader() {
           })}
         </ul>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           <Link href="/login" className={buttonClasses("ghost", "md")}>
             Login
           </Link>
@@ -78,7 +78,7 @@ export function SiteHeader() {
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? "Close menu" : "Open menu"}
-          className="inline-flex size-12 items-center justify-center rounded-md border border-line-strong bg-panel text-paper transition-[color,border-color,transform] duration-200 hover:border-blue hover:text-blue active:scale-95 md:hidden"
+          className="inline-flex size-12 items-center justify-center rounded-md border border-line-strong bg-panel text-paper transition-[color,border-color,transform] duration-200 hover:border-blue hover:text-blue active:scale-95 lg:hidden"
         >
           <span className="relative block size-6">
             <Menu aria-hidden className={cn("absolute inset-0 size-6 transition-[opacity,transform] duration-300", open ? "scale-75 opacity-0" : "opacity-100")} />
@@ -92,7 +92,7 @@ export function SiteHeader() {
         id="mobile-menu"
         inert={!open}
         className={cn(
-          "fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto overscroll-contain bg-ink transition-[opacity,visibility] duration-300 ease-out md:hidden",
+          "fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto overscroll-contain bg-ink transition-[opacity,visibility] duration-300 ease-out lg:hidden",
           open ? "visible opacity-100" : "invisible opacity-0",
         )}
       >
