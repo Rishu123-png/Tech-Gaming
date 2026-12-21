@@ -1,9 +1,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type pg from "pg";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { asRole, freshDatabase, migrationsDir, publishTestLegalVersions } from "./harness";
+import { asRole, freshDatabase, publishTestLegalVersions } from "./harness";
 import { asUser, expectFail, makePlayer, type Player, type Q } from "./milestone-4-helpers";
 
 /**
@@ -12,15 +10,17 @@ import { asUser, expectFail, makePlayer, type Player, type Q } from "./milestone
  * grants and the is_admin() checks inside the functions are what decide each result.
  */
 
-const FIXTURE = join(migrationsDir, "..", "..", "tests", "db", "fixtures", "staging-admin-objects.sql");
 const LIST_SIG = "public.list_admin_registrations(uuid,text,text,text,integer,integer)";
 
-// md5(pg_get_functiondef / pg_get_triggerdef) of each object on staging (emmtcryfxdoqrtdksmwy), checked in Round 25/26.
+// md5(pg_get_functiondef / pg_get_triggerdef) of each object on staging (emmtcryfxdoqrtdksmwy), read-only.
+// These objects are now created by the migrations in supabase/migrations/ (2026122111392x, 20261221121120).
 const STAGING_FINGERPRINTS = {
   get_admin_dashboard_overview: "72af83ba90f05a4cc5a1b91527f0c4f8",
   audit_admin_tournament_change: "d3826e64995661d05a01a9c2058b9b98",
   trigger: "1f6107ca73468f7ed759bf889c896e20",
   list_admin_registrations: "63539103ca0ab5f88974f2df6039af6a",
+  record_admin_audit_event: "5582b6eef700b76e3b7e038b610a9d10",
+  current_user_is_active_admin: "f33b4e768b1b3502ad8b83cc343d2052",
 } as const;
 
 let c: pg.Client;
@@ -43,10 +43,9 @@ async function setRole(id: string, role: "admin" | "player", status: "active" | 
 }
 
 before(async () => {
-  c = await freshDatabase({ database: "tech_gamer_m5" });
+  c = await freshDatabase({ database: "tech_gamer_m5", keepAuditTrigger: true });
   clients.push(c);
   q = (sql, params) => c.query(sql, params);
-  await c.query(readFileSync(FIXTURE, "utf8"));
   await publishTestLegalVersions(q);
 
   admin = await makePlayer(c, "admin");
@@ -73,14 +72,25 @@ before(async () => {
 
 // ---------------------------------------------------------------------------
 describe("Milestone 5: privileges and table grants", () => {
-  it("the fixture objects match their staging fingerprints (md5 of the catalog definition)", async () => {
+  it("the repo-built admin objects match their staging fingerprints (md5 of the catalog definition)", async () => {
     const { rows } = await c.query(`
       select 'get_admin_dashboard_overview' as obj, md5(pg_get_functiondef('public.get_admin_dashboard_overview()'::regprocedure)) as md5
       union all select 'audit_admin_tournament_change', md5(pg_get_functiondef('public.audit_admin_tournament_change()'::regprocedure))
       union all select 'trigger', md5(pg_get_triggerdef(t.oid)) from pg_trigger t where tgname = 'audit_admin_tournament_change'
-      union all select 'list_admin_registrations', md5(pg_get_functiondef('${LIST_SIG}'::regprocedure))`);
+      union all select 'list_admin_registrations', md5(pg_get_functiondef('${LIST_SIG}'::regprocedure))
+      union all select 'record_admin_audit_event', md5(pg_get_functiondef('public.record_admin_audit_event(text,text,text,jsonb)'::regprocedure))
+      union all select 'current_user_is_active_admin', md5(pg_get_functiondef('public.current_user_is_active_admin()'::regprocedure))`);
     const got = Object.fromEntries(rows.map((r) => [r.obj, r.md5]));
     assert.deepEqual(got, STAGING_FINGERPRINTS);
+  });
+
+  it("the audit trigger function is not executable by anon, authenticated or PUBLIC", async () => {
+    const { rows } = await c.query(
+      `select has_function_privilege('anon', 'public.audit_admin_tournament_change()', 'EXECUTE') as anon,
+              has_function_privilege('authenticated', 'public.audit_admin_tournament_change()', 'EXECUTE') as auth,
+              has_function_privilege('public', 'public.audit_admin_tournament_change()', 'EXECUTE') as pub`,
+    );
+    assert.deepEqual(rows[0], { anon: false, auth: false, pub: false });
   });
 
   it("anonymous users cannot execute any admin RPC", async () => {

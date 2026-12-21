@@ -153,7 +153,7 @@ describe("idempotency and ordering", () => {
 
     // Milestone 4 is the seven files after the earlier security migrations. The client-write revoke for the
     // directory view (20261221105626) was added after Milestone 4 and is the last migration by design.
-    const tail = files.slice(-13);
+    const tail = files.slice(-16);
     assert.deepEqual(tail, [
       "20261221101031_milestone_4_registration.sql",
       "20261221101045_registration_lifecycle.sql",
@@ -167,7 +167,10 @@ describe("idempotency and ordering", () => {
       "20261221113611_milestone_5_admin_read_policies.sql",
       "20261221113658_milestone_5_admin_tournament_write_policies.sql",
       "20261221113813_milestone_5_admin_registration_search.sql",
-      "20261221113900_milestone_5_admin_rls_recursion_and_grants.sql",
+      "20261221113922_milestone_5_tournament_audit_trigger.sql",
+      "20261221113933_milestone_5_admin_dashboard_overview.sql",
+      "20261221121120_milestone_5_admin_rls_recursion_and_grants.sql",
+      "20261221121200_milestone_5_audit_trigger_function_grants.sql",
     ]);
     // Milestone 4 must come after every earlier security migration it depends on.
     assert.ok(files.indexOf("20261221100954_revoke_legal_guard_execute.sql") < files.indexOf("20261221101031_milestone_4_registration.sql"));

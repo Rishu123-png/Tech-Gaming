@@ -1,8 +1,7 @@
 // MOCK, TEST-ONLY in-memory model of the Milestone 5 admin RPCs and the admin table reads/writes.
 //
 // This is NOT the database. It lets the browser tests exercise the admin pages, server actions, exports and
-// error states. Its rules mirror supabase/migrations/20261221113523 .. 20261221113900 and the staging objects in
-// tests/db/fixtures/staging-admin-objects.sql. Correctness of those rules is verified ONLY by the real-PostgreSQL
+// error states. Its rules mirror supabase/migrations/20261221113523 .. 20261221121200 (the Milestone 5 set). Correctness of those rules is verified ONLY by the real-PostgreSQL
 // suite (tests/db/milestone-5-admin.test.ts). Never report results from this file as real-database results.
 //
 // Errors are returned the way PostgREST returns a RAISE: { code, message, details, hint }.

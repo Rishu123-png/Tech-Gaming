@@ -1,4 +1,5 @@
--- Milestone 5 follow-up.
+-- Milestone 5 follow-up. Recorded on staging as 20261221121120_milestone_5_admin_rls_recursion_and_grants.
+-- Staging applied this file under the name 20261221113900; the repo name now matches the staging version. Only comments changed.
 --
 -- 1. profiles_admin_select (20261221113611) evaluated public.is_admin(). is_admin() is SECURITY INVOKER (kept that
 --    way by 20261221100925) and reads public.profiles, so the policy re-entered itself for every non-owner row and
@@ -9,8 +10,8 @@
 --
 -- 2. get_admin_dashboard_overview() is SECURITY DEFINER and PostgreSQL grants EXECUTE to PUBLIC by default.
 --    Anonymous callers reached the body and failed only there. Revoke the public and anon grants explicitly.
---    The function is not created by any migration in this repo (see tests/db/fixtures/staging-admin-objects.sql),
---    so the revoke is guarded and does nothing where the function does not exist.
+--    The function is created by 20261221113933, which sorts before this file, so the revoke always applies.
+--    The guard keeps this file runnable on a database where that migration was skipped.
 
 create or replace function public.current_user_is_active_admin()
 returns boolean

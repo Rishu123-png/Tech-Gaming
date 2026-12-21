@@ -40,7 +40,9 @@ export function migrationFiles(): string[] {
 }
 
 /** Creates a fresh test database, installs the Supabase auth stub and applies every migration in order. */
-export async function freshDatabase(opts: { database?: string; stopBefore?: string } = {}): Promise<pg.Client> {
+export async function freshDatabase(
+  opts: { database?: string; stopBefore?: string; keepAuditTrigger?: boolean } = {},
+): Promise<pg.Client> {
   const database = opts.database ?? TEST_DB_NAME;
   const admin = new pg.Client({ connectionString: adminUrl() });
   await admin.connect();
@@ -62,6 +64,13 @@ export async function freshDatabase(opts: { database?: string; stopBefore?: stri
     } catch (err) {
       throw new Error(`Migration failed: ${file.split("/").pop()}: ${(err as Error).message}`);
     }
+  }
+  // The audit trigger on public.tournaments refuses any write that is not from an active admin session (as on
+  // staging). Most suites seed tournaments as the superuser, so the trigger is disabled here unless a suite asks
+  // for it (keepAuditTrigger). tests/db/milestone-5-admin.test.ts keeps it on and tests it directly.
+  if (!opts.keepAuditTrigger) {
+    await client.query(`do $$ begin if exists (select 1 from pg_trigger where tgname = 'audit_admin_tournament_change') then
+      alter table public.tournaments disable trigger audit_admin_tournament_change; end if; end $$`);
   }
   return client;
 }

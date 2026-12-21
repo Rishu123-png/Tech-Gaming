@@ -78,6 +78,7 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
       "complete_my_onboarding(text,date,text,text,boolean)",
       "create_squad(text)",
       "current_user_is_active_admin()",
+      "get_admin_dashboard_overview()",
       "get_my_registrations()",
       "get_my_squads()",
       "get_public_standings(uuid,text)",
