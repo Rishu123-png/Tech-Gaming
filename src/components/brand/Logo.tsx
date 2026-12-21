@@ -25,7 +25,7 @@ export function Logo({ className, onNavigate }: { className?: string; onNavigate
       href="/"
       aria-label="TECH GAMER home"
       onClick={onNavigate}
-      className={cn("group inline-flex items-center gap-2.5 rounded-sm", className)}
+      className={cn("group inline-flex min-h-11 items-center gap-2.5 rounded-sm", className)}
     >
       <LogoMark />
       <span className="font-display text-2xl leading-none font-extrabold tracking-[0.04em] whitespace-nowrap uppercase">

@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { buttonClasses } from "@/components/ui/Button";
 
 const inputBase =
-  "min-h-12 w-full rounded-md border bg-ink px-4 py-3 text-base text-paper placeholder:text-muted transition-[border-color,box-shadow] duration-200 focus:outline-none focus:ring-2 focus:ring-blue/40 disabled:opacity-60";
+  "min-h-12 w-full rounded-md border bg-ink px-4 py-3 text-base text-paper placeholder:text-muted transition-[border-color,box-shadow] duration-200 focus:outline-none focus:ring-2 focus:ring-blue/60 disabled:opacity-60";
 
 type FieldProps = {
   name: string;
@@ -112,7 +112,7 @@ export function CheckField({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           onChange={(e) => onChange?.(e.currentTarget.checked)}
-          className="mt-0.5 size-5 shrink-0 cursor-pointer accent-purple focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+          className="mt-0.5 size-6 shrink-0 cursor-pointer accent-purple focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
         />
         <span>{children}</span>
       </label>

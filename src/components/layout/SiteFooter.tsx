@@ -30,7 +30,7 @@ export function SiteFooter() {
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      className="inline-flex min-h-10 items-center text-base text-mist transition-colors hover:text-paper"
+                      className="inline-flex min-h-11 items-center text-base text-mist transition-colors hover:text-paper"
                     >
                       {item.label}
                     </Link>

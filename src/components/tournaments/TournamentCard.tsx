@@ -16,7 +16,7 @@ export function TournamentCard({ tournament: t, className }: { tournament: Publi
   const starts = formatIst(t.starts_at);
 
   return (
-    <article className={cn("card-interactive group relative flex h-full flex-col rounded-lg border border-line bg-panel p-5 shadow-card sm:p-6", className)}>
+    <article className={cn("card-interactive group relative flex h-full flex-col rounded-lg border border-line bg-panel p-5 shadow-card sm:p-6 has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue", className)}>
       <div className="flex flex-wrap items-center gap-2">
         <FormatBadge format={formatLabel(t.format)} />
         <StatusBadge status={t.status} />
