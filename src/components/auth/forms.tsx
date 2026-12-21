@@ -25,7 +25,7 @@ import {
 } from "@/app/actions/auth";
 import { IDLE } from "@/lib/auth/form-state";
 
-const legalLinkClass = "py-3 font-semibold text-blue underline underline-offset-4 hover:text-paper";
+const legalLinkClass = "inline-flex min-h-11 items-center py-3 font-semibold text-blue underline underline-offset-4 hover:text-paper";
 
 export function GoogleSignInButton({ next = "/dashboard", label = "Continue with Google" }: { next?: string; label?: string }) {
   const [state, dispatch] = useActionState(signInWithGoogleAction, IDLE);
@@ -97,7 +97,7 @@ export function LoginForm({ next, notice }: { next: string; notice?: string }) {
       <GoogleSignInButton next={next} />
       <p className="pt-6 text-center text-[15px] text-mist">
         New player?{" "}
-        <Link href="/signup" className="py-3 font-semibold text-blue hover:text-paper">
+        <Link href="/signup" className="inline-flex min-h-11 items-center font-semibold text-blue hover:text-paper">
           Create an account
         </Link>
       </p>
@@ -189,7 +189,7 @@ export function SignUpForm() {
       </p>
       <p className="pt-6 text-center text-[15px] text-mist">
         Already have an account?{" "}
-        <Link href="/login" className="py-3 font-semibold text-blue hover:text-paper">
+        <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-blue hover:text-paper">
           Log in
         </Link>
       </p>
@@ -237,7 +237,7 @@ export function ForgotPasswordForm() {
           <SubmitButton>Send reset link</SubmitButton>
           <p className="text-center text-[15px] text-mist">
             Remembered it?{" "}
-            <Link href="/login" className="py-3 font-semibold text-blue hover:text-paper">
+            <Link href="/login" className="inline-flex min-h-11 items-center font-semibold text-blue hover:text-paper">
               Back to log in
             </Link>
           </p>

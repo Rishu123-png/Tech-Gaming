@@ -190,6 +190,21 @@ describe("Round 21: Player ID lookup limiter", () => {
     await expectFail(asUser(c, (await makePlayer(c, "dirP")).id, "select public_id from public.player_directory"), /permission denied/);
   });
 
+  test("retention: prune removes attempts older than seven days, keeps recent ones, and clients cannot run it", async () => {
+    const { leader } = await setupSquad("pr");
+    await seedAttempts(leader.id, 3, "invited", "now() - interval '10 days'");
+    await seedAttempts(leader.id, 2, "refused", "now() - interval '1 day'");
+    const { rows } = await q("select public.prune_player_lookup_attempts() as n");
+    assert.ok(rows[0].n >= 3, `prune removed ${rows[0].n} rows, expected at least the 3 old ones`);
+    assert.equal(await attemptCount(leader.id), 2, "recent attempts must survive pruning");
+    const { rows: priv } = await q(
+      `select has_function_privilege('authenticated', 'public.prune_player_lookup_attempts(interval)'::regprocedure, 'execute') as auth,
+              has_function_privilege('anon', 'public.prune_player_lookup_attempts(interval)'::regprocedure, 'execute') as anon,
+              has_function_privilege('service_role', 'public.prune_player_lookup_attempts(interval)'::regprocedure, 'execute') as svc`,
+    );
+    assert.deepEqual(priv[0], { auth: false, anon: false, svc: true });
+  });
+
   test("the signature takes no client counter: only the squad and the Player ID", async () => {
     const { rows } = await q("select pg_get_function_identity_arguments('public.invite_to_squad(uuid,text)'::regprocedure) as a");
     assert.equal(rows[0].a, "p_team_id uuid, p_player_public_id text");

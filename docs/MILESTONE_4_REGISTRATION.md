@@ -43,6 +43,17 @@ The limit is per account, not per IP. An attacker with many accounts can still p
 rate limiting by IP is a separate, recommended layer. Clients cannot read, write or reset the log, and cannot call the core.
 Rollback: `supabase/rollbacks/R_J_20261218101600_player_lookup_limiter.sql`. It discards the log, which is a rate window only.
 
+**Limiter decisions and residual risks (Round 22).**
+- *IP-level limiting is not implemented.* A database function cannot trust a client-supplied IP, and the app server
+  cannot share a durable counter across serverless instances. Either would be a bypass or a privacy risk. The limiter
+  is keyed on `auth.uid()` only. Residual: one actor with many accounts can probe at a higher total rate. Recommended
+  mitigation: edge rate limiting at the platform layer (Vercel firewall rules for the registration routes, and Supabase
+  network and auth rate limits). This needs owner action and is not claimed as in place.
+- *Retention is not scheduled.* `prune_player_lookup_attempts(interval)` (default 7 days, service role only) exists and
+  is tested on real PostgreSQL, but no scheduler calls it. Until one does, the log grows by one row per lookup. Counting
+  windows read only the last 24 hours, so limits stay correct. The stored data is account, outcome and time. Recommended:
+  a daily scheduled call under the service role, configured on the hosted project (not done here).
+
 ## Lock order
 
 Every RPC acquires locks in this order, to avoid deadlocks:

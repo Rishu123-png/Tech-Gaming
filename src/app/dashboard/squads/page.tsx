@@ -123,7 +123,7 @@ export default async function SquadsPage() {
 
       <InfoNote>
         Squad entries are withdrawn by the squad leader from{" "}
-        <Link href="/dashboard/registrations" className="py-3 font-semibold text-blue underline-offset-4 hover:underline">
+        <Link href="/dashboard/registrations" className="inline-flex min-h-11 items-center py-3 font-semibold text-blue underline-offset-4 hover:underline">
           My registrations
         </Link>
         , before the deadline. Withdrawal is permanent: once withdrawn, the squad cannot re-enter that tournament.

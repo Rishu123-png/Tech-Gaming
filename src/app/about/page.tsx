@@ -132,7 +132,7 @@ export default function AboutPage() {
           </Reveal>
           <p className="mt-8 text-sm text-muted">
             Want to get involved?{" "}
-            <Link href="/contact" className="py-3 font-semibold text-blue underline-offset-4 hover:underline">
+            <Link href="/contact" className="inline-flex min-h-11 items-center py-3 font-semibold text-blue underline-offset-4 hover:underline">
               See contact options
             </Link>{" "}
             · Platform: {siteConfig.name}
