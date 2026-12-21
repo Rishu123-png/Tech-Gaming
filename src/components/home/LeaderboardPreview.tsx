@@ -3,7 +3,10 @@ import { ArrowRight } from "lucide-react";
 import { Container } from "@/components/ui/Container";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { LeaderboardTable } from "@/components/leaderboard/LeaderboardTable";
-import { demoLeaderboard } from "@/data/demo";
+import type { LeaderboardEntry } from "@/lib/leaderboard/types";
+
+/** Top solo standings. Empty until results are published; never placeholder rows. */
+const previewEntries: LeaderboardEntry[] = [];
 
 export function LeaderboardPreview() {
   return (
@@ -16,9 +19,6 @@ export function LeaderboardPreview() {
               title="Every point counts"
               description="Standings update automatically after each match. Rank is built from points earned across all your matches."
             />
-            <p className="mt-6 max-w-md text-sm leading-relaxed text-muted">
-              Sample rows below are demonstration data for layout review. They do not represent real players.
-            </p>
             <Link
               href="/leaderboard"
               className="group mt-8 inline-flex min-h-12 items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-blue transition-colors hover:text-paper"
@@ -27,7 +27,7 @@ export function LeaderboardPreview() {
               <ArrowRight aria-hidden className="size-5 transition-transform duration-200 group-hover:translate-x-1" />
             </Link>
           </div>
-          <LeaderboardTable entries={demoLeaderboard} caption="Solo standings" />
+          <LeaderboardTable entries={previewEntries} caption="Solo standings" />
         </div>
       </Container>
     </section>

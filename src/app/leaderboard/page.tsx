@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import { Container } from "@/components/ui/Container";
-import { DemoBadge } from "@/components/ui/Badge";
 import { LeaderboardBoard } from "@/components/leaderboard/LeaderboardBoard";
-import { demoSoloLeaderboard, demoSquadLeaderboard, type LeaderboardMode } from "@/data/demo";
+import type { LeaderboardEntry, LeaderboardMode } from "@/lib/leaderboard/types";
+
+/**
+ * Standings are not published by any database view yet. Until a ranking rule is agreed and a
+ * public aggregate exists, both lists are empty and the page says so. Never add placeholder rows here.
+ */
+const solo: LeaderboardEntry[] = [];
+const squad: LeaderboardEntry[] = [];
 
 export const metadata: Metadata = {
   title: "Leaderboard",
@@ -34,9 +40,8 @@ export default async function LeaderboardPage({
               </p>
             </div>
             <div className="animate-fade-up flex flex-col items-start gap-2 [animation-delay:240ms] md:items-end">
-              <DemoBadge />
               <p className="max-w-xs text-sm text-muted md:text-right">
-                Sample standings for layout review. They do not represent real players or squads.
+                Standings appear once organisers publish match results.
               </p>
             </div>
           </div>
@@ -45,7 +50,7 @@ export default async function LeaderboardPage({
 
       <section className="py-10 sm:py-14">
         <Container className="max-w-5xl">
-          <LeaderboardBoard initialMode={initialMode} solo={demoSoloLeaderboard} squad={demoSquadLeaderboard} />
+          <LeaderboardBoard initialMode={initialMode} solo={solo} squad={squad} />
         </Container>
       </section>
     </>

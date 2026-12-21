@@ -4,7 +4,6 @@ import { Check, Clock, Info } from "lucide-react";
 import { Container } from "@/components/ui/Container";
 import { Accordion } from "@/components/ui/Accordion";
 import { ButtonLink } from "@/components/ui/Button";
-import { DemoBadge } from "@/components/ui/Badge";
 import { faqItems } from "@/data/faq";
 import { rulesDraftNotice, rulesSections, type RuleSection } from "@/data/rules";
 import { cn } from "@/lib/cn";
@@ -74,9 +73,6 @@ export default function RulesPage() {
                 How Solo and Squad tournaments work, what is already agreed, and what organisers will confirm before
                 each event.
               </p>
-            </div>
-            <div className="animate-fade-up [animation-delay:240ms]">
-              <DemoBadge />
             </div>
           </div>
 

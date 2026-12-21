@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { LeaderboardTable } from "@/components/leaderboard/LeaderboardTable";
 import { Tabs } from "@/components/ui/Tabs";
-import type { LeaderboardEntry, LeaderboardMode } from "@/data/demo";
+import type { LeaderboardEntry, LeaderboardMode } from "@/lib/leaderboard/types";
 
 const modes: { id: LeaderboardMode; label: string }[] = [
   { id: "solo", label: "Solo" },

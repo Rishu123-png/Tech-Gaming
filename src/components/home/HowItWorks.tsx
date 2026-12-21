@@ -1,6 +1,6 @@
 import { Container } from "@/components/ui/Container";
 import { SectionHeader } from "@/components/ui/SectionHeader";
-import { howItWorksSteps } from "@/data/demo";
+import { howItWorksSteps } from "@/data/how-it-works";
 
 export function HowItWorks() {
   return (

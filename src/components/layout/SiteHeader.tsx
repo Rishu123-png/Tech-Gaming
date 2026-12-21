@@ -19,6 +19,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [lastPathname, setLastPathname] = useState(pathname);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   // Close the mobile menu whenever the route changes (adjusting state during render, not in an effect).
   if (pathname !== lastPathname) {
@@ -26,14 +27,32 @@ export function SiteHeader() {
     setOpen(false);
   }
 
-  // Escape closes the menu; background scroll is locked while it is open.
+  // While open: focus moves into the menu, Tab and Shift+Tab cycle between the hamburger and the menu
+  // links (so focus never reaches the page hidden behind the overlay), Escape closes it and returns focus,
+  // and background scroll is locked.
   useEffect(() => {
     if (!open) return;
-    // Escape closes the menu and returns focus to the control that opened it, so keyboard focus is never lost.
+    const menuItems = () => {
+      const links = menuRef.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? [];
+      return [menuButtonRef.current, ...Array.from(links)].filter((el): el is HTMLElement => el !== null);
+    };
+    menuItems()[1]?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
         menuButtonRef.current?.focus();
+        return;
+      }
+      if (e.key === "Tab") {
+        const items = menuItems();
+        const idx = items.indexOf(document.activeElement as HTMLElement);
+        if (e.shiftKey && (idx <= 0)) {
+          e.preventDefault();
+          items[items.length - 1]?.focus();
+        } else if (!e.shiftKey && (idx === -1 || idx === items.length - 1)) {
+          e.preventDefault();
+          items[0]?.focus();
+        }
       }
     };
     document.addEventListener("keydown", onKey);
@@ -98,9 +117,10 @@ export function SiteHeader() {
       {/* Mobile menu stays mounted so opening and closing can animate; `inert` removes it from the tab order when closed. */}
       <div
         id="mobile-menu"
+        ref={menuRef}
         inert={!open}
         className={cn(
-          "fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto overscroll-contain bg-ink transition-[opacity,visibility] duration-300 ease-out lg:hidden",
+          "fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto overscroll-contain bg-ink transition-opacity duration-300 ease-out lg:hidden",
           open ? "visible opacity-100" : "invisible opacity-0",
         )}
       >

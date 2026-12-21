@@ -43,19 +43,6 @@ export function StatusBadge({ status, className }: { status: BadgeTournamentStat
   );
 }
 
-export function DemoBadge({ className }: { className?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-sm border border-dashed border-mist/40 px-2 py-0.5 font-display text-xs font-bold uppercase tracking-[0.18em] text-mist",
-        className,
-      )}
-    >
-      Demo data
-    </span>
-  );
-}
-
 export function FormatBadge({ format, className }: { format: "Solo" | "Squad"; className?: string }) {
   return (
     <span
