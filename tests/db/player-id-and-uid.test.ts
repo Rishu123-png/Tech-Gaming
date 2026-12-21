@@ -251,7 +251,7 @@ describe("Free Fire UID workflow", () => {
 
   it("a reviewed request is final: it cannot be re-opened or re-reviewed", async () => {
     // Admin review is Milestone 5; here we exercise the state machine with an admin reviewer.
-    await client.query("update public.profiles set role = 'admin' where id = $1", [bob]);
+    await client.query("select public.designate_master_admin($1)", [bob]); // owner-only designation (Phase 3)
     const req = await client.query("select id from public.uid_change_requests where user_id = $1", [alice]);
     await client.query(
       "update public.uid_change_requests set status = 'rejected', reviewed_by = $2, reviewed_at = now() where id = $1",

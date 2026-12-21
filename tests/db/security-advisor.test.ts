@@ -72,16 +72,32 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
           and has_function_privilege('authenticated', p.oid, 'execute')
         order by 1`,
     );
+    // Milestone 5 adds list_admin_registrations and record_admin_audit_event (both SECURITY DEFINER, check is_admin() first) and current_user_is_active_admin (the profiles policy helper, 20261221113900). All use an empty search_path.
     // Milestone 4 adds nine client RPCs; Round 13 adds three consent RPCs; Round 14 adds three withdrawal-consent RPCs. Each checks auth.uid() itself and uses an empty search_path.
+    // Phase 3 (roles and organisers) adds: current_organiser_id and list_active_organisers (reads only; no profile ids),
+    // list_organiser_registrations (owner or Master Admin only), admin_assign_tournament_owner, and the Master Admin
+    // functions admin_create_organiser, admin_set_organiser_status, admin_remove_organiser (each checks is_admin() first).
+    // designate_master_admin is NOT here: it is owner-only and revoked from authenticated.
     const expected = [
+      "admin_assign_tournament_owner(uuid,uuid)",
+      "admin_create_organiser(uuid,text)",
+      "admin_remove_organiser(uuid)",
+      "admin_set_organiser_status(uuid,text)",
+      "current_organiser_id()",
+      "list_active_organisers()",
+      "list_organiser_registrations(uuid,integer,integer)",
       "complete_my_onboarding(text,date,text,text,boolean)",
       "create_squad(text)",
+      "current_user_is_active_admin()",
+      "get_admin_dashboard_overview()",
       "get_my_registrations()",
       "get_my_squads()",
       "get_public_standings(uuid,text)",
       "get_squad_consent_status(uuid,uuid)",
       "grant_squad_registration_consent(uuid,uuid)",
       "invite_to_squad(uuid,text)",
+      "list_admin_registrations(uuid,text,text,text,integer,integer)",
+      "record_admin_audit_event(text,text,text,jsonb)",
       "list_my_squad_invitations()",
       "list_my_withdrawal_requests()",
       "register_solo(uuid)",
@@ -269,7 +285,7 @@ describe("email verification mirror and UID ownership", () => {
 describe("admin helper keeps its behaviour as SECURITY INVOKER", () => {
   it("is_admin is true only for an active admin, and false for a player", async () => {
     await inRollback(client, async (q) => {
-      await q("update public.profiles set role = 'admin' where id = $1", [ids.bob]);
+      await q("select public.designate_master_admin($1)", [ids.bob]); // owner-only designation (Phase 3)
       const check = async (uid: string) => {
         await q("set local role authenticated");
         await q("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: uid, role: "authenticated" })]);

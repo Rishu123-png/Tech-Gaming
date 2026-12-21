@@ -142,7 +142,7 @@ describe("idempotency and ordering", () => {
     assert.deepEqual(await snapshot(db), before);
   });
 
-  it("the real migration directory: unique, strictly ordered names, every rollback has its migration, and Milestone 4 runs last", () => {
+  it("the real migration directory: unique, strictly ordered names, every rollback has its migration, and the Milestone 4 to Phase 3 tail order is fixed", () => {
     const files = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
     assert.ok(files.length >= 10, "expected the full migration set");
     const pattern = /^(\d{14})_[a-z0-9_]+\.sql$/;
@@ -152,8 +152,9 @@ describe("idempotency and ordering", () => {
     assert.deepEqual(stamps, [...stamps].sort(), "migrations must sort by timestamp");
 
     // Milestone 4 is the seven files after the earlier security migrations. The client-write revoke for the
-    // directory view (20261221105626) was added after Milestone 4 and is the last migration by design.
-    const tail = files.slice(-8);
+    // directory view (20261221105626) follows Milestone 4, then the Milestone 5 admin files, then the Phase 3
+    // roles, ownership and role-management files (20261221130000-130200), which are the current tail.
+    const tail = files.slice(-19);
     assert.deepEqual(tail, [
       "20261221101031_milestone_4_registration.sql",
       "20261221101045_registration_lifecycle.sql",
@@ -163,6 +164,17 @@ describe("idempotency and ordering", () => {
       "20261221101223_public_standings.sql",
       "20261221101233_player_lookup_limiter.sql",
       "20261221105626_revoke_public_player_profiles_client_writes.sql",
+      "20261221113523_milestone_5_admin_audit_foundation.sql",
+      "20261221113611_milestone_5_admin_read_policies.sql",
+      "20261221113658_milestone_5_admin_tournament_write_policies.sql",
+      "20261221113813_milestone_5_admin_registration_search.sql",
+      "20261221113922_milestone_5_tournament_audit_trigger.sql",
+      "20261221113933_milestone_5_admin_dashboard_overview.sql",
+      "20261221121120_milestone_5_admin_rls_recursion_and_grants.sql",
+      "20261221121200_milestone_5_audit_trigger_function_grants.sql",
+      "20261221130000_m5_roles_and_organisers.sql",
+      "20261221130100_m5_tournament_ownership.sql",
+      "20261221130200_m5_role_management_functions.sql",
     ]);
     // Milestone 4 must come after every earlier security migration it depends on.
     assert.ok(files.indexOf("20261221100954_revoke_legal_guard_execute.sql") < files.indexOf("20261221101031_milestone_4_registration.sql"));

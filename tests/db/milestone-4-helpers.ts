@@ -49,7 +49,7 @@ export async function makePlayer(
     meta: complete ? onboardingMeta(`Player ${label}`, "1999-04-12") : {},
   });
   const ign = opts.ign === undefined ? `IGN_${label}` : opts.ign;
-  const uid = opts.uid === undefined ? `1000${Math.floor(Math.random() * 1e7)}` : opts.uid;
+  const uid = opts.uid === undefined ? `1000${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}` : opts.uid;
   const social = opts.social === undefined ? "ig" : opts.social;
   await q(
     `update public.profiles
@@ -62,12 +62,34 @@ export async function makePlayer(
   return { id, publicId: rows[0].public_id as string };
 }
 
-export async function makeTournament(q: Q, format: "solo" | "squad", opts: { status?: string; deadlineOffset?: string } = {}): Promise<string> {
+/**
+ * TEST-ONLY organiser fixture. Mirrors what admin_create_organiser does (role change plus organiser row) using the
+ * superuser session, so suites that are not about organiser approval can own tournaments. Never used by the app.
+ */
+export async function makeOrganiserFixture(q: Q, label = "org"): Promise<string> {
+  const uid = await createAuthUser(q, {
+    email: `org-${label}-${Math.random().toString(36).slice(2, 8)}@test.invalid`,
+    verified: true,
+    meta: onboardingMeta(`Organiser ${label}`, "1990-01-01"),
+  });
+  await q("select set_config('app.role_change_authorised', 'yes', false)");
+  await q("update public.profiles set role = 'organiser' where id = $1", [uid]);
+  await q("select set_config('app.role_change_authorised', '', false)");
+  const { rows } = await q("insert into public.organisers (profile_id, display_name) values ($1, $2) returning id", [uid, `Org ${label}`]);
+  return rows[0].id as string;
+}
+
+export async function makeTournament(
+  q: Q,
+  format: "solo" | "squad",
+  opts: { status?: string; deadlineOffset?: string; organiserId?: string } = {},
+): Promise<string> {
+  const organiserId = opts.organiserId ?? (await makeOrganiserFixture(q, format));
   const { rows } = await q(
-    `insert into public.tournaments (slug, title, format, status, registration_deadline)
-     values ($1, $2, $3, $4, now() + $5::interval)
+    `insert into public.tournaments (slug, title, format, status, registration_deadline, organiser_id)
+     values ($1, $2, $3, $4, now() + $5::interval, $6)
      returning id`,
-    [`m4-${format}-${Math.random().toString(36).slice(2, 10)}`, `M4 ${format} test`, format, opts.status ?? "upcoming", opts.deadlineOffset ?? "30 days"],
+    [`m4-${format}-${Math.random().toString(36).slice(2, 10)}`, `M4 ${format} test`, format, opts.status ?? "upcoming", opts.deadlineOffset ?? "30 days", organiserId],
   );
   return rows[0].id as string;
 }

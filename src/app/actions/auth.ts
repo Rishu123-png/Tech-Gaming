@@ -18,6 +18,7 @@ import {
 } from "@/lib/account/validation";
 import { buildAuthCallbackUrl, getSiteOrigin, SiteOriginError } from "@/lib/auth/site";
 import { safeNextPath } from "@/lib/auth/redirect";
+import { homePathForSignedInUser } from "@/lib/auth/home";
 import { LEGAL_NOT_READY_MESSAGES, messageForAuthError, messageForDbError } from "@/lib/auth/messages";
 import type { FormState } from "@/lib/auth/form-state";
 
@@ -116,7 +117,8 @@ export async function logInAction(_prev: FormState, formData: FormData): Promise
   if (!parsed.success) {
     return { status: "error", message: "Check the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error), values: keepValues(raw) };
   }
-  const next = safeNextPath(raw.next, DEFAULT_SIGNED_IN_PATH);
+  // An explicit, safe `next` wins. Otherwise the database role decides the dashboard (Phase 3).
+  const requestedNext = raw.next ? safeNextPath(raw.next, "") : "";
 
   let supabase;
   try {
@@ -133,7 +135,7 @@ export async function logInAction(_prev: FormState, formData: FormData): Promise
     }
     return errorState(messageForAuthError(error.message, error.code), keepValues(raw));
   }
-  redirect(next);
+  redirect(requestedNext || (await homePathForSignedInUser(supabase)));
 }
 
 export async function signInWithGoogleAction(_prev: FormState, formData: FormData): Promise<FormState> {
