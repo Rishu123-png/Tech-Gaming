@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getPlayerState } from "@/lib/auth/state";
+import { roleHomePath } from "@/lib/auth/roles";
 import { signOutAction } from "@/app/actions/auth";
 import { Container } from "@/components/ui/Container";
 import { ButtonLink, buttonClasses } from "@/components/ui/Button";
@@ -51,6 +52,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const { profile } = state;
+  // Organisers and the Master Admin have their own dashboards. Their player page is not shown (Phase 3).
+  if (profile.role !== "player") {
+    const home = roleHomePath(profile.role);
+    if (!home) {
+      return <Notice title="We could not load your account" body="Something went wrong while loading your details. Contact TECH GAMER support." />;
+    }
+    redirect(home);
+  }
   const displayName = profile.player_name ?? "Player";
 
   return (
@@ -67,7 +76,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <PlayerIdBadge publicId={profile.public_id} />
                 <StatusPill tone="blue">Email verified</StatusPill>
-                {profile.role === "admin" ? <StatusPill tone="purple">Staff</StatusPill> : null}
               </div>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row md:flex-col lg:flex-row">

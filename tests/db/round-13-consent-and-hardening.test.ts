@@ -294,7 +294,7 @@ describe("Round 13: rollback of the consent migration", () => {
 
   it("rollback G on an empty consent table restores the 20261221101054 catalog, grants and function bodies", async () => {
     const pre = await freshDatabase({ database: "tech_gamer_r13_rb_pre", stopBefore: "20261221101131" });
-    const post = await freshDatabase({ database: "tech_gamer_r13_rb_post" });
+    const post = await freshDatabase({ database: "tech_gamer_r13_rb_post", stopBefore: "20261221113523" });
     clients.push(pre, post);
     // Round 14 sits on top of 101300: its rollback runs first, as the chain requires.
     // Round 21 migrations sit on top of 101400 and roll back first, newest first.
@@ -324,7 +324,7 @@ describe("Round 13: rollback of the consent migration", () => {
 describe("Round 13: rollback of the read-identity migration", () => {
   it("rollback F restores the 20261221101031 get_my_registrations definition exactly", async () => {
     const pre = await freshDatabase({ database: "tech_gamer_r13_rbf_pre", stopBefore: "20261221101054" });
-    const post = await freshDatabase({ database: "tech_gamer_r13_rbf_post" });
+    const post = await freshDatabase({ database: "tech_gamer_r13_rbf_post", stopBefore: "20261221113523" });
     clients.push(pre, post);
     // Round 21 migrations sit on top of 101400 and roll back first, newest first.
     await post.query(rollback("R_J_20261221101233_player_lookup_limiter.sql"));

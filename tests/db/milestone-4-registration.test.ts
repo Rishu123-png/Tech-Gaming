@@ -287,7 +287,7 @@ describe("Milestone 4 (R8): audit immutability and the read model", () => {
 describe("Milestone 4 (R8): migration ordering and rollback safety", () => {
   it("rollback E then D on an empty Milestone 4 schema restores the pre-Milestone 4 catalog", async () => {
     const pre = await freshDatabase({ database: "tech_gamer_m4_rb_pre", stopBefore: "20261221101031" });
-    const post = await freshDatabase({ database: "tech_gamer_m4_rb_post" });
+    const post = await freshDatabase({ database: "tech_gamer_m4_rb_post", stopBefore: "20261221113523" });
     clients.push(pre, post);
     // Round 21 migrations sit on top of 101400 and roll back first, newest first.
     await post.query(rollback("R_J_20261221101233_player_lookup_limiter.sql"));

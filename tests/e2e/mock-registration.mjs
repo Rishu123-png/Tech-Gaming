@@ -422,3 +422,62 @@ export function handleRegistrationRpc(name, body, caller, ctx) {
 
   return false;
 }
+
+// ---- MOCK admin views (Milestone 5). Shapes mirror list_admin_registrations and the admin detail read. ----
+
+/** RPC-shaped rows for every registration, newest first. */
+export function adminRegistrationRows(profiles) {
+  return [...registrations.values()]
+    .map((r) => adminRowOf(r, profiles))
+    .sort((a, b) => (a.registered_at < b.registered_at ? 1 : -1));
+}
+
+function adminRowOf(r, profiles) {
+  const t = tournaments.get(r.tournament_id);
+  const team = r.team_id ? teams.get(r.team_id) : null;
+  const p = profiles.get(team ? team.leader_id : r.player_id);
+  return {
+    registration_id: r.id,
+    tournament_id: r.tournament_id,
+    tournament_title: t?.title ?? "",
+    tournament_slug: t?.slug ?? "",
+    tournament_status: t?.status ?? "upcoming",
+    registration_format: r.format,
+    registration_status: r.status,
+    registered_at: r.created_at,
+    public_player_id: p?.public_id ?? null,
+    player_name: p?.player_name ?? null,
+    free_fire_ign: p?.free_fire_ign ?? null,
+    free_fire_uid: p?.free_fire_uid ?? null,
+    instagram_username: p?.instagram_username ?? null,
+    kick_username: p?.kick_username ?? null,
+    team_id: r.team_id ?? null,
+    team_name: team?.name ?? null,
+    team_name_snapshot: team?.name ?? null,
+  };
+}
+
+/** Detail shape for the admin registration page (the embedded selects of getAdminRegistration). */
+export function adminRegistrationDetail(id, profiles) {
+  const r = registrations.get(id);
+  if (!r) return null;
+  const t = tournaments.get(r.tournament_id);
+  const team = r.team_id ? teams.get(r.team_id) : null;
+  const p = profiles.get(team ? team.leader_id : r.player_id);
+  return {
+    id: r.id,
+    tournament_id: r.tournament_id,
+    format: r.format,
+    status: r.status,
+    created_at: r.created_at,
+    updated_at: r.created_at,
+    team_id: r.team_id ?? null,
+    team_name_snapshot: team?.name ?? null,
+    public_player_id_snapshot: p?.public_id ?? null,
+    ign_snapshot: p?.free_fire_ign ?? null,
+    uid_snapshot: p?.free_fire_uid ?? null,
+    tournament: t ? { title: t.title, slug: t.slug, status: t.status } : null,
+    player: p ? { player_name: p.player_name, public_id: p.public_id, free_fire_ign: p.free_fire_ign, free_fire_uid: p.free_fire_uid, instagram_username: p.instagram_username, kick_username: p.kick_username } : null,
+    team: team ? { name: team.name } : null,
+  };
+}

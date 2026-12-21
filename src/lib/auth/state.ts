@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 export interface PlayerProfile {
   id: string;
   public_id: string;
-  role: "player" | "admin";
+  role: "player" | "organiser" | "admin";
   account_status: "active" | "suspended";
   player_name: string | null;
   free_fire_ign: string | null;

@@ -50,6 +50,23 @@ async function expectErr(p: Promise<unknown>, code: string) {
   });
 }
 
+/**
+ * Captures a call's outcome as a value the moment the call starts. A bare promise that rejects before the test awaits
+ * it is reported as an unhandled rejection (the cause of the intermittent R1 failure); settling it avoids that.
+ */
+function settled(p: Promise<unknown>): Promise<Error | null> {
+  return p.then(
+    () => null,
+    (err: Error) => err,
+  );
+}
+
+async function expectSettledErr(p: Promise<Error | null>, code: string) {
+  const err = await p;
+  assert.ok(err, `expected ${code}, but the call succeeded`);
+  assert.match(err.message, new RegExp(`^${code}\\b`), `expected ${code}, got: ${err.message}`);
+}
+
 describe("Migration B: indexes and preserved error behaviour", () => {
   let c: pg.Client;
   let ids: Ids;
@@ -130,10 +147,10 @@ describe("Migration B: two-session race tests (real locks, not sequential)", () 
       await c.query("select set_my_free_fire_uid('333000111')"); // uncommitted
       const pidB = await backendPid(B);
       await beginAs(B, ids.gina);
-      const pending = B.query("select set_my_free_fire_uid('333000111')");
+      const pending = settled(B.query("select set_my_free_fire_uid('333000111')"));
       await waitUntilBlocked(pidB);
       await c.query("commit");
-      await expectErr(pending, "UID_IN_USE");
+      await expectSettledErr(pending, "UID_IN_USE");
       await B.query("rollback");
     } finally {
       await B.end();
@@ -149,10 +166,10 @@ describe("Migration B: two-session race tests (real locks, not sequential)", () 
       await c.query("select set_my_free_fire_uid('333000222')");
       const pidB = await backendPid(B);
       await beginAs(B, ids.gina);
-      const pending = B.query("select set_my_free_fire_uid('333000222')");
+      const pending = settled(B.query("select set_my_free_fire_uid('333000222')"));
       await waitUntilBlocked(pidB);
       await c.query("rollback");
-      await pending;
+      assert.equal(await pending, null, "the second session must succeed once the first rolled back");
       await B.query("commit");
       const r = await c.query("select count(*)::int n from public.profiles where free_fire_uid = '333000222'");
       assert.equal(r.rows[0].n, 1);
@@ -170,10 +187,10 @@ describe("Migration B: two-session race tests (real locks, not sequential)", () 
       await c.query("select request_free_fire_uid_change('444000111')"); // uncommitted pending row
       const pidB = await backendPid(B);
       await beginAs(B, ids.carol);
-      const pending = B.query("select request_free_fire_uid_change('444000111')");
+      const pending = settled(B.query("select request_free_fire_uid_change('444000111')"));
       await waitUntilBlocked(pidB);
       await c.query("commit");
-      await expectErr(pending, "UID_REQUEST_PENDING");
+      await expectSettledErr(pending, "UID_REQUEST_PENDING");
       await B.query("rollback");
     } finally {
       await B.end();
@@ -189,10 +206,10 @@ describe("Migration B: two-session race tests (real locks, not sequential)", () 
       await c.query("select request_free_fire_uid_change('444000222')");
       const pidB = await backendPid(B);
       await beginAs(B, ids.carol);
-      const pending = B.query("select request_free_fire_uid_change('444000222')");
+      const pending = settled(B.query("select request_free_fire_uid_change('444000222')"));
       await waitUntilBlocked(pidB);
       await c.query("rollback");
-      await pending;
+      assert.equal(await pending, null, "the second session must succeed once the first rolled back");
       await B.query("commit");
       const r = await c.query("select count(*)::int n from public.uid_change_requests where status = 'pending' and requested_uid = '444000222'");
       assert.equal(r.rows[0].n, 1);
@@ -210,10 +227,10 @@ describe("Migration B: two-session race tests (real locks, not sequential)", () 
       await c.query("select request_free_fire_uid_change('555111000')");
       const pidB = await backendPid(B);
       await beginAs(B, ids.alice);
-      const pending = B.query("select request_free_fire_uid_change('555111111')");
+      const pending = settled(B.query("select request_free_fire_uid_change('555111111')"));
       await waitUntilBlocked(pidB);
       await c.query("commit");
-      await expectErr(pending, "PENDING_REQUEST_EXISTS");
+      await expectSettledErr(pending, "PENDING_REQUEST_EXISTS");
       await B.query("rollback");
     } finally {
       await B.end();
@@ -229,10 +246,10 @@ describe("Migration B: two-session race tests (real locks, not sequential)", () 
       await c.query("select set_my_free_fire_uid('666111000')");
       const pidB = await backendPid(B);
       await beginAs(B, ids.frank);
-      const pending = B.query("select set_my_free_fire_uid('666111111')");
+      const pending = settled(B.query("select set_my_free_fire_uid('666111111')"));
       await waitUntilBlocked(pidB);
       await c.query("commit");
-      await expectErr(pending, "UID_ALREADY_SET");
+      await expectSettledErr(pending, "UID_ALREADY_SET");
       await B.query("rollback");
     } finally {
       await B.end();

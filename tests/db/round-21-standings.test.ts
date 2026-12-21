@@ -247,7 +247,7 @@ describe("Round 21: rollback of the standings migration", () => {
     const { join } = await import("node:path");
     const { migrationsDir: dir } = await import("./harness");
     const pre = await freshDatabase({ database: "tech_gamer_r21_rbi_pre", stopBefore: "20261221101223" });
-    const post = await freshDatabase({ database: "tech_gamer_r21_rbi_post" });
+    const post = await freshDatabase({ database: "tech_gamer_r21_rbi_post", stopBefore: "20261221113523" });
     try {
       // 101600 sits on top of 101500 and must roll back first. Its rollback is the reverse of its migration.
       await post.query(readFileSync(join(dir, "..", "rollbacks", "R_J_20261221101233_player_lookup_limiter.sql"), "utf8"));

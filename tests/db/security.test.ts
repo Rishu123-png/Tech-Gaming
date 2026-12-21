@@ -1,4 +1,5 @@
 import { after, before, describe, it } from "node:test";
+import { makeOrganiserFixture } from "./milestone-4-helpers";
 import assert from "node:assert/strict";
 import type pg from "pg";
 import { asRole, createAuthUser, freshDatabase, inRollback, onboardingMeta, publishTestLegalVersions, TEST_LEGAL_VERSION } from "./harness";
@@ -9,6 +10,7 @@ import { asRole, createAuthUser, freshDatabase, inRollback, onboardingMeta, publ
  * with auth.uid() set from a JWT claim, inside a transaction that is rolled back.
  */
 
+let seedOrganiserId = "";
 let client: pg.Client;
 
 async function expectDenied(p: Promise<unknown>) {
@@ -57,13 +59,16 @@ before(async () => {
   );
   await q(`update public.profiles set free_fire_ign = 'BobFF', free_fire_uid = '987654321' where id = $1`, [ids.bob]);
 
+  seedOrganiserId = await makeOrganiserFixture(q, "sec");
   const t = await q(
-    `insert into public.tournaments (slug, title, format, status, is_demo)
-     values ('test-published-squad', 'TEST Published Squad Cup', 'squad', 'upcoming', true) returning id`,
+    `insert into public.tournaments (slug, title, format, status, is_demo, organiser_id)
+     values ('test-published-squad', 'TEST Published Squad Cup', 'squad', 'upcoming', true, $1) returning id`,
+    [seedOrganiserId],
   );
   publishedTournamentId = t.rows[0].id;
   const d = await q(
-    `insert into public.tournaments (slug, title, format, status) values ('test-draft-cup', 'TEST Draft Cup', 'solo', 'draft') returning id`,
+    `insert into public.tournaments (slug, title, format, status, organiser_id) values ('test-draft-cup', 'TEST Draft Cup', 'solo', 'draft', $1) returning id`,
+    [seedOrganiserId],
   );
   draftTournamentId = d.rows[0].id;
 
@@ -428,9 +433,11 @@ describe("tournament and squad foundation visibility", () => {
   it("clients cannot write tournaments, teams, registrations or match results", async () => {
     await expectFail(
       asRole(client, { role: "authenticated", uid: ids.alice }, (q) =>
-        q("insert into public.tournaments (slug, title, format) values ('hack-cup', 'Hack Cup', 'solo')"),
+        q("insert into public.tournaments (slug, title, format, organiser_id) values ('hack-cup', 'Hack Cup', 'solo', $1)", [seedOrganiserId]),
       ),
-      /permission denied for table tournaments/,
+      // Milestone 5 grants INSERT/UPDATE on tournaments to authenticated, so a non-admin is refused by the
+      // admin-only RLS policy instead of the table grant. Either refusal means the client write is blocked.
+      /permission denied for table tournaments|row-level security policy for table "tournaments"/,
     );
     await expectFail(
       asRole(client, { role: "authenticated", uid: ids.alice }, (q) => q("update public.registrations set ign_snapshot = 'x'")),
