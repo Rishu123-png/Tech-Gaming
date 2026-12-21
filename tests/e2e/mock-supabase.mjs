@@ -12,6 +12,7 @@
 // Verification and reset tokens are exposed at GET /__mailbox?email=... for the tests to read.
 
 import { createServer } from "node:http";
+import { handleAdminRpc, handleAdminTable, resetAdminMock } from "./mock-admin.mjs";
 import { randomUUID, randomBytes } from "node:crypto";
 import {
   expireWithdrawalRequests,
@@ -134,6 +135,7 @@ const server = createServer(async (req, res) => {
     legalPublished = false;
     failNextRpc = null;
     resetRegistrations();
+    resetAdminMock();
     return sendJson(res, 200, { ok: true });
   }
   if (p === "/__set-legal" && req.method === "POST") {
@@ -149,7 +151,7 @@ const server = createServer(async (req, res) => {
     users.set(id, { id, email, password: String(body.password ?? "Strong123"), email_confirmed_at: created, user_metadata: {}, created_at: created });
     const publicId = pid();
     profiles.set(id, {
-      id, public_id: publicId, role: "player", account_status: body.account_status ?? "active",
+      id, public_id: publicId, role: body.role ?? "player", account_status: body.account_status ?? "active",
       player_name: body.player_name ?? "Eligible Player", free_fire_ign: body.free_fire_ign ?? `Ign${publicId.slice(-4)}`,
       free_fire_uid: body.free_fire_uid ?? "1234567890", instagram_username: body.instagram_username ?? "eligible.ig", kick_username: null,
       date_of_birth: "1999-04-12", onboarding_completed_at: body.onboarded === false ? null : created, created_at: created,
@@ -302,6 +304,7 @@ const server = createServer(async (req, res) => {
       return handleRpc(table.slice(4), body, caller, res);
     }
 
+    if (caller && handleAdminTable({ req, res, url, table, method: req.method, body, single, caller, profiles, sendJson })) return;
     if (table === "profiles" && req.method === "GET") {
       const id = matchEq(url.searchParams, "id");
       const rows = [...profiles.values()].filter((r) => caller && r.id === caller.id && (!id || r.id === id));
@@ -353,6 +356,7 @@ function handleRpc(name, body, caller, res) {
   }
   const row = profiles.get(caller.id);
   const fail = (msg) => sendJson(res, 400, { code: "P0001", message: msg, details: null, hint: null });
+  if (handleAdminRpc(name, body, caller, { res, sendJson, profiles })) return;
   if (handleRegistrationRpc(name, body, caller, { res, sendJson, profiles, users })) return;
   if (name === "complete_my_onboarding") {
     if (row.onboarding_completed_at) return fail("ONBOARDING_ALREADY_COMPLETE");

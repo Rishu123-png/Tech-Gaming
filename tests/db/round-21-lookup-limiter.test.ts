@@ -219,7 +219,7 @@ describe("Round 21: rollback of the lookup limiter", () => {
 
   test("rollback J restores the Milestone 4 invite_to_squad definition exactly and drops the attempt log", async () => {
     const pre = await freshDatabase({ database: "tech_gamer_r21_rbj_pre", stopBefore: "20261221101233" });
-    const post = await freshDatabase({ database: "tech_gamer_r21_rbj_post" });
+    const post = await freshDatabase({ database: "tech_gamer_r21_rbj_post", stopBefore: "20261221113523" });
     clients.push(pre, post);
     // Attempts recorded before rollback are discarded. They are a rate window, not business data.
     await publishTestLegalVersions((sql, params) => post.query(sql, params));

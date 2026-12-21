@@ -430,7 +430,9 @@ describe("tournament and squad foundation visibility", () => {
       asRole(client, { role: "authenticated", uid: ids.alice }, (q) =>
         q("insert into public.tournaments (slug, title, format) values ('hack-cup', 'Hack Cup', 'solo')"),
       ),
-      /permission denied for table tournaments/,
+      // Milestone 5 grants INSERT/UPDATE on tournaments to authenticated, so a non-admin is refused by the
+      // admin-only RLS policy instead of the table grant. Either refusal means the client write is blocked.
+      /permission denied for table tournaments|row-level security policy for table "tournaments"/,
     );
     await expectFail(
       asRole(client, { role: "authenticated", uid: ids.alice }, (q) => q("update public.registrations set ign_snapshot = 'x'")),

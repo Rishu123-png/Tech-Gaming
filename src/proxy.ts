@@ -5,9 +5,9 @@ import { updateSession } from "@/lib/supabase/proxy";
  * Request-level gate for account routes.
  *  - Refreshes the Supabase session cookies.
  *  - Sends signed-out visitors away from the dashboard and onboarding.
- * The dashboard layout performs the authoritative checks (verification, onboarding, status).
+ * The dashboard and admin layouts perform the authoritative checks (verification, onboarding, status, role).
  */
-const PROTECTED_PREFIXES = ["/dashboard", "/onboarding"];
+const PROTECTED_PREFIXES = ["/dashboard", "/onboarding", "/admin"];
 const AUTH_ONLY_PATHS = ["/login", "/signup"];
 
 export async function proxy(request: NextRequest) {
@@ -35,5 +35,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/onboarding", "/login", "/signup", "/auth/:path*", "/verify-email", "/reset-password"],
+  matcher: ["/dashboard/:path*", "/onboarding", "/admin/:path*", "/login", "/signup", "/auth/:path*", "/verify-email", "/reset-password"],
 };

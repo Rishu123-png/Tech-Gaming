@@ -49,7 +49,7 @@ export async function makePlayer(
     meta: complete ? onboardingMeta(`Player ${label}`, "1999-04-12") : {},
   });
   const ign = opts.ign === undefined ? `IGN_${label}` : opts.ign;
-  const uid = opts.uid === undefined ? `1000${Math.floor(Math.random() * 1e7)}` : opts.uid;
+  const uid = opts.uid === undefined ? `1000${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}` : opts.uid;
   const social = opts.social === undefined ? "ig" : opts.social;
   await q(
     `update public.profiles

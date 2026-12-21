@@ -72,16 +72,20 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
           and has_function_privilege('authenticated', p.oid, 'execute')
         order by 1`,
     );
+    // Milestone 5 adds list_admin_registrations and record_admin_audit_event (both SECURITY DEFINER, check is_admin() first) and current_user_is_active_admin (the profiles policy helper, 20261221113900). All use an empty search_path.
     // Milestone 4 adds nine client RPCs; Round 13 adds three consent RPCs; Round 14 adds three withdrawal-consent RPCs. Each checks auth.uid() itself and uses an empty search_path.
     const expected = [
       "complete_my_onboarding(text,date,text,text,boolean)",
       "create_squad(text)",
+      "current_user_is_active_admin()",
       "get_my_registrations()",
       "get_my_squads()",
       "get_public_standings(uuid,text)",
       "get_squad_consent_status(uuid,uuid)",
       "grant_squad_registration_consent(uuid,uuid)",
       "invite_to_squad(uuid,text)",
+      "list_admin_registrations(uuid,text,text,text,integer,integer)",
+      "record_admin_audit_event(text,text,text,jsonb)",
       "list_my_squad_invitations()",
       "list_my_withdrawal_requests()",
       "register_solo(uuid)",

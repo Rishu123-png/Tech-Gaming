@@ -406,7 +406,7 @@ describe("Round 14: rollback R_H", () => {
 
   it("on an empty database it restores the 20261221101131 definitions of the two replaced functions", async () => {
     const pre = await freshDatabase({ database: "tech_gamer_r14_rbh_pre", stopBefore: "20261221101206" });
-    const post = await freshDatabase({ database: "tech_gamer_r14_rbh_post" });
+    const post = await freshDatabase({ database: "tech_gamer_r14_rbh_post", stopBefore: "20261221113523" });
     clients.push(pre, post);
     // Round 21 migrations sit on top of 101400 and roll back first, newest first.
     await post.query(rollback("R_J_20261221101233_player_lookup_limiter.sql"));
