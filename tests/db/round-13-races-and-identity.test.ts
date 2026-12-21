@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type pg from "pg";
 import { freshDatabase, publishTestLegalVersions } from "./harness";
 import { backendPid, beginAs, openSession, waitUntilBlocked } from "./concurrency-helpers";
-import { asUser, consentSquad, makePlayer, makeSquad, makeTournament, type Player } from "./milestone-4-helpers";
+import { asUser, consentSquad, inviteOk, makePlayer, makeSquad, makeTournament, refusedAttempts, type Player } from "./milestone-4-helpers";
 
 /**
  * Round 13 real-PostgreSQL checks for lock order (L7), squad identity (L8) and the
@@ -40,7 +40,7 @@ describe("Round 13 (L7): invitation response and invite sweep do not deadlock", 
     const team = await makeSquad(c, leader, others, "Squad L7");
     const target = await makePlayer(c, "l7T");
     const latecomer = await makePlayer(c, "l7late");
-    const { rows: inv } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [team, target.publicId]);
+    const { rows: inv } = await inviteOk(c, leader.id, team, target.publicId);
     const invitationId = inv[0].id as string;
 
     const responder = await openSession(db);
@@ -55,9 +55,10 @@ describe("Round 13 (L7): invitation response and invite sweep do not deadlock", 
 
     await beginAs(inviter, leader.id);
     const inviterPid = await backendPid(inviter);
-    const pending = inviter.query("select public.invite_to_squad($1, $2)", [team, latecomer.publicId]).then(
-      () => null,
-      (err: Error) => err,
+    // invite_to_squad returns a status instead of raising, so a refusal arrives as a resolved value.
+    const pending = inviter.query("select public.invite_to_squad($1, $2) as result", [team, latecomer.publicId]).then(
+      (r) => ({ ok: true as const, result: r.rows[0].result as { status: string } }),
+      (err: Error) => ({ ok: false as const, err }),
     );
     try {
       await waitUntilBlocked(inviterPid);
@@ -68,14 +69,17 @@ describe("Round 13 (L7): invitation response and invite sweep do not deadlock", 
       throw waitErr;
     }
     await responder.query("commit");
-    const err = await pending;
-    if (err) await inviter.query("rollback");
-    else await inviter.query("commit");
+    const outcome = await pending;
+    // Commit even on a refusal: the refused attempt is logged in this transaction and must persist.
+    if (outcome.ok) await inviter.query("commit");
+    else await inviter.query("rollback");
 
     // The accept has committed and filled the squad, so the waiting invite is refused by the application, not the lock.
-    assert.doesNotMatch(err?.message ?? "", /deadlock detected|40P01/i, `the two paths must not deadlock: ${err?.message ?? ""}`);
-    assert.ok(err, "the squad is full once the accept commits, so the invite is refused");
-    assert.match(err!.message, /SQUAD_FULL/);
+    const failure = outcome.ok ? "" : outcome.err.message;
+    assert.doesNotMatch(failure, /deadlock detected|40P01/i, `the two paths must not deadlock: ${failure}`);
+    assert.ok(outcome.ok, `the call must not raise: ${failure}`);
+    assert.equal(outcome.result.status, "SQUAD_FULL", "the squad is full once the accept commits, so the invite is refused");
+    assert.equal(await refusedAttempts(c, leader.id), 1, "the refused invite is logged");
     const { rows } = await c.query("select count(*)::int as n from public.team_members where team_id = $1", [team]);
     assert.equal(rows[0].n, 4, "the squad ends at exactly four players");
   });

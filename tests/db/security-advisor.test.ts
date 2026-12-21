@@ -78,6 +78,7 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
       "create_squad(text)",
       "get_my_registrations()",
       "get_my_squads()",
+      "get_public_standings(uuid,text)",
       "get_squad_consent_status(uuid,uuid)",
       "grant_squad_registration_consent(uuid,uuid)",
       "invite_to_squad(uuid,text)",
@@ -96,14 +97,16 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
     assert.deepEqual(rows.map((r) => r.sig).sort(), expected.sort());
   });
 
-  it("no SECURITY DEFINER function in public is executable by anon", async () => {
+  it("the only SECURITY DEFINER function in public that anon may execute is the public standings read", async () => {
+    // Round 21: get_public_standings is the single anonymous read. It returns only rank, name, matches, wins, kills
+    // and points for completed matches. Any other anon-executable definer function fails this pin.
     const { rows } = await client.query<{ sig: string }>(
       `select p.oid::regprocedure::text as sig
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public' and p.prosecdef
           and has_function_privilege('anon', p.oid, 'execute')`,
     );
-    assert.deepEqual(rows.map((r) => r.sig), []);
+    assert.deepEqual(rows.map((r) => r.sig), ["get_public_standings(uuid,text)"]);
   });
 
   it("trigger functions are not callable through the API by any role, including service_role", async () => {

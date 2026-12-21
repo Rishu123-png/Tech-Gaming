@@ -32,6 +32,8 @@ export const REGISTRATION_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   SQUAD_NOT_FULL: "A squad needs exactly four players to register.",
   SQUAD_INVITATION_LIMIT: "This squad already has the maximum number of pending invitations. Wait for a reply first.",
   INVITE_RATE_LIMITED: "You've sent too many invitations recently. Try again later.",
+  PLAYER_LOOKUP_RATE_LIMITED: "You've looked up too many Player IDs recently. Try again later.",
+  INTERNAL_ERROR: GENERIC_REGISTRATION_ERROR,
 
   PLAYER_UNAVAILABLE: "That Player ID can't be invited right now.",
   ALREADY_INVITED: "That Player ID can't be invited right now.",

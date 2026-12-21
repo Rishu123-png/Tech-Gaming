@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 const { instagram, kick } = siteConfig.social;
 
 const buttonBase =
-  "inline-flex min-h-12 items-center justify-center gap-2.5 rounded-md border border-line-strong bg-panel px-5 font-display text-base font-bold uppercase tracking-wide text-paper transition-[border-color,color,background-color,transform] duration-200 hover:border-blue hover:text-blue active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-blue";
+  "inline-flex min-h-12 max-w-full min-w-0 items-center justify-center gap-2.5 rounded-md border border-line-strong bg-panel px-5 font-display text-base font-bold uppercase tracking-wide text-paper [overflow-wrap:anywhere] transition-[border-color,color,background-color,transform] duration-200 hover:border-blue hover:text-blue active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-blue";
 
 /** Instagram profile button. */
 export function InstagramButton({ className }: { className?: string }) {

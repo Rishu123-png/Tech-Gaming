@@ -2,7 +2,7 @@ import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type pg from "pg";
 import { freshDatabase, publishTestLegalVersions } from "./harness";
-import { asUser, expectFail, makePlayer, makeTournament, type Q } from "./milestone-4-helpers";
+import { asUser, expectFail, inviteOk, inviteRaw, inviteRefused, makePlayer, makeTournament, refusedAttempts, type Q } from "./milestone-4-helpers";
 
 /**
  * Milestone 4 Round 10: invitation limits and expiry, Player ID non-enumeration, suspended leaders,
@@ -45,12 +45,12 @@ describe("Round 10: invitation rate limits and pending caps", () => {
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Rate Squad"])).rows[0].id as string;
     for (let i = 0; i < 10; i++) {
       const target = await makePlayer(c, `rt${i}`);
-      const { rows } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, target.publicId]);
+      const { rows } = await inviteOk(c, leader.id, teamId, target.publicId);
       // Owner declines it, so the per-squad pending cap is not the limit under test.
       await q("update public.squad_invitations set status = 'declined', responded_at = now() where id = $1", [rows[0].id]);
     }
     const eleventh = await makePlayer(c, "rt-eleventh");
-    await expectSameError(asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, eleventh.publicId]), "INVITE_RATE_LIMITED");
+    await inviteRefused(c, leader.id, teamId, eleventh.publicId, "INVITE_RATE_LIMITED");
   });
 
   it("a squad holds at most three pending invitations (the fourth is refused)", async () => {
@@ -59,10 +59,10 @@ describe("Round 10: invitation rate limits and pending caps", () => {
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Cap Squad"])).rows[0].id as string;
     for (let i = 0; i < 3; i++) {
       const t = await makePlayer(c, `sct${i}`);
-      await asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, t.publicId]);
+      await inviteOk(c, leader.id, teamId, t.publicId);
     }
     const fourth = await makePlayer(c, "sct-fourth");
-    await expectSameError(asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, fourth.publicId]), "SQUAD_INVITATION_LIMIT");
+    await inviteRefused(c, leader.id, teamId, fourth.publicId, "SQUAD_INVITATION_LIMIT");
   });
 
   it("a player has at most three pending invitations from any squads: the fourth looks like an unknown Player ID", async () => {
@@ -71,11 +71,11 @@ describe("Round 10: invitation rate limits and pending caps", () => {
     for (let i = 0; i < 3; i++) {
       const leader = await makePlayer(c, `tl${i}`);
       const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", [`Target ${i}`])).rows[0].id as string;
-      await asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, target.publicId]);
+      await inviteOk(c, leader.id, teamId, target.publicId);
     }
     const leader4 = await makePlayer(c, "tl-four");
     const team4 = (await asUser(c, leader4.id, "select public.create_squad($1) as id", ["Target four"])).rows[0].id as string;
-    await expectSameError(asUser(c, leader4.id, "select public.invite_to_squad($1, $2)", [team4, target.publicId]), "PLAYER_UNAVAILABLE");
+    await inviteRefused(c, leader4.id, team4, target.publicId, "PLAYER_UNAVAILABLE");
   });
 });
 
@@ -85,7 +85,7 @@ describe("Round 10: invitation expiry (seven days)", () => {
     const leader = await makePlayer(c, "ex");
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Expiry Squad"])).rows[0].id as string;
     const p = await makePlayer(c, "exp");
-    const { rows } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, p.publicId]);
+    const { rows } = await inviteOk(c, leader.id, teamId, p.publicId);
     const invitationId = rows[0].id as string;
 
     await ageInvitation(c, invitationId, "8 days");
@@ -94,7 +94,7 @@ describe("Round 10: invitation expiry (seven days)", () => {
     assert.equal(listed.rows[0].n, 0, "stale invitations are not listed");
 
     // A new invitation to the same player succeeds, and sweeps the stale one to 'expired'.
-    await asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, p.publicId]);
+    await inviteOk(c, leader.id, teamId, p.publicId);
     const old = await c.query("select status from public.squad_invitations where id = $1", [invitationId]);
     assert.equal(old.rows[0].status, "expired");
   });
@@ -104,7 +104,7 @@ describe("Round 10: invitation expiry (seven days)", () => {
     const leader = await makePlayer(c, "ok");
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Fresh Squad"])).rows[0].id as string;
     const p = await makePlayer(c, "okp");
-    const { rows } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, p.publicId]);
+    const { rows } = await inviteOk(c, leader.id, teamId, p.publicId);
     await ageInvitation(c, rows[0].id as string, "6 days");
     await asUser(c, p.id, "select public.respond_to_squad_invitation($1, true)", [rows[0].id]);
   });
@@ -116,7 +116,7 @@ describe("Round 10: Player ID non-enumeration", () => {
     const leader = await makePlayer(c, "en");
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Enum Squad"])).rows[0].id as string;
     const invited = await makePlayer(c, "invited");
-    await asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, invited.publicId]);
+    await inviteOk(c, leader.id, teamId, invited.publicId);
     const ineligible = await makePlayer(c, "inelig", { ign: null });
 
     // An ID that exists nowhere (checked, so the test cannot pick a real one by accident).
@@ -126,16 +126,13 @@ describe("Round 10: Player ID non-enumeration", () => {
     }
 
     const probes = [ghost, ineligible.publicId, invited.publicId, leader.publicId, "not-an-id"];
-    const messages: string[] = [];
+    const before = await refusedAttempts(c, leader.id);
+    const statuses: string[] = [];
     for (const pid of probes) {
-      try {
-        await asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, pid]);
-        assert.fail(`expected refusal for ${pid}`);
-      } catch (err) {
-        messages.push((err as Error).message);
-      }
+      statuses.push((await inviteRaw(c, leader.id, teamId, pid)).status);
     }
-    assert.deepEqual([...new Set(messages)], ["PLAYER_UNAVAILABLE"], "every probe gets the same error");
+    assert.deepEqual([...new Set(statuses)], ["PLAYER_UNAVAILABLE"], "every probe gets the same status");
+    assert.equal(await refusedAttempts(c, leader.id), before + probes.length, "every refused probe is logged");
   });
 });
 
@@ -145,11 +142,11 @@ describe("Round 10: suspended leaders", () => {
     const leader = await makePlayer(c, "sl");
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Suspended Squad"])).rows[0].id as string;
     const p = await makePlayer(c, "slp");
-    const { rows } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, p.publicId]);
+    const { rows } = await inviteOk(c, leader.id, teamId, p.publicId);
 
     await c.query("update public.profiles set account_status = 'suspended' where id = $1", [leader.id]);
     const other = await makePlayer(c, "slo");
-    await expectSameError(asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, other.publicId]), "ACCOUNT_NOT_ACTIVE");
+    await inviteRefused(c, leader.id, teamId, other.publicId, "ACCOUNT_NOT_ACTIVE");
     await expectSameError(asUser(c, p.id, "select public.respond_to_squad_invitation($1, true)", [rows[0].id]), "TEAM_UNAVAILABLE");
   });
 });
@@ -181,7 +178,7 @@ describe("Round 10: inactive squads", () => {
     const after = await asUser(c, leader.id, "select jsonb_array_length(get_my_squads()) as n");
     assert.equal(after.rows[0].n, 0, "inactive squads are not listed");
     const target = await makePlayer(c, "inat");
-    await expectSameError(asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, target.publicId]), "TEAM_NOT_FOUND");
+    await inviteRefused(c, leader.id, teamId, target.publicId, "TEAM_NOT_FOUND");
   });
 });
 

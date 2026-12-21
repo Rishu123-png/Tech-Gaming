@@ -12,6 +12,8 @@ Player-facing messages: `src/lib/registration/errors.ts`.
 
 | Limit | Value | Where | Error |
 | --- | --- | --- | --- |
+| Player ID lookups per account (successful and refused), per hour | 60 | `invite_to_squad` (durable, Round 21 limiter) | `PLAYER_LOOKUP_RATE_LIMITED` |
+| Player ID lookups per account (successful and refused), per 24 hours | 200 | `invite_to_squad` (durable, Round 21 limiter) | `PLAYER_LOOKUP_RATE_LIMITED` |
 | Invitations per leader, per hour | 10 | `invite_to_squad` | `INVITE_RATE_LIMITED` |
 | Invitations per leader, per day | 30 | `invite_to_squad` | `INVITE_RATE_LIMITED` |
 | Pending invitations per squad | 3 | `invite_to_squad` | `SQUAD_INVITATION_LIMIT` |
@@ -31,10 +33,15 @@ For `invite_to_squad`, these outcomes all return `PLAYER_UNAVAILABLE`: a malform
 own ID, an ineligible player, an existing member, an existing pending invitation, and a target at the per-target cap.
 Rate-limit and squad-cap errors depend only on the leader's own activity and the squad, not on the target.
 
-**Residual risk.** A failed call raises an error, so PostgreSQL rolls back any row it wrote. Failed probes therefore
-leave no record that a rate limit could count. A leader can probe Player IDs at the speed of the API until the
-edge or the application adds a limit. This is a pre-launch item: add a rate limit on the calling account at the
-API edge, or record attempts through a non-raising path. It is not closed by this migration.
+**Lookup limiter (Round 21, migration `20261218101600_player_lookup_limiter.sql`).** Every Player ID lookup now goes
+through `invite_to_squad`, which is a wrapper. It takes a per-account advisory lock, counts that account's attempts in
+`player_lookup_attempts` (server time only), and then calls the internal `invite_to_squad_core`. The core's refusals are
+caught inside a sub-block, so the attempt is logged outside it. The wrapper returns a status instead of raising, so
+refused attempts are kept. Refused attempts count toward the limit. A call blocked by the limit is not logged, so an account
+cannot extend its own block. The log stores the account, the outcome and a timestamp, never the target Player ID.
+The limit is per account, not per IP. An attacker with many accounts can still probe at a higher total rate. Edge
+rate limiting by IP is a separate, recommended layer. Clients cannot read, write or reset the log, and cannot call the core.
+Rollback: `supabase/rollbacks/R_J_20261218101600_player_lookup_limiter.sql`. It discards the log, which is a rate window only.
 
 ## Lock order
 

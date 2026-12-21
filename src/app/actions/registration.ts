@@ -18,6 +18,7 @@ import {
   withdrawalRequestSchema,
 } from "@/lib/registration/schemas";
 import { respondOutcomeMessage } from "@/lib/registration/withdrawal";
+import { inviteStatusResult } from "@/lib/registration/invite-status";
 import type { z } from "zod";
 
 /**
@@ -97,7 +98,7 @@ export async function inviteToSquadAction(_prev: FormState, formData: FormData):
   return run(
     inviteSchema,
     formData,
-    ({ teamId, playerId }) => callRpc("invite_to_squad", { p_team_id: teamId, p_player_public_id: playerId }),
+    ({ teamId, playerId }) => callRpc("invite_to_squad", { p_team_id: teamId, p_player_public_id: playerId }).then((outcome) => (outcome.ok ? inviteStatusResult(outcome.data) : outcome)),
     "Invitation sent. It stays open for seven days.",
   );
 }

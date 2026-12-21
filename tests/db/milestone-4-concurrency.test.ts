@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type pg from "pg";
 import { freshDatabase, publishTestLegalVersions } from "./harness";
 import { backendPid, beginAs, openSession, waitUntilBlocked } from "./concurrency-helpers";
-import { asUser, consentSquad, expectFail, makePlayer, makeSquad, makeTournament, type Q } from "./milestone-4-helpers";
+import { asUser, consentSquad, expectFail, inviteOk, makePlayer, makeSquad, makeTournament, type Q } from "./milestone-4-helpers";
 
 /**
  * Milestone 4 Round 10: deterministic two-session races.
@@ -69,8 +69,8 @@ describe("Round 10 concurrency: two invitations compete for the last squad seat"
     const teamId = await makeSquad(owner, leader, [m1, m2], "Seat Squad");
     const p1 = await makePlayer(owner, "seatP1");
     const p2 = await makePlayer(owner, "seatP2");
-    const i1 = (await asUser(owner, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, p1.publicId])).rows[0].id as string;
-    const i2 = (await asUser(owner, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, p2.publicId])).rows[0].id as string;
+    const i1 = (await inviteOk(owner, leader.id, teamId, p1.publicId)).rows[0].id as string;
+    const i2 = (await inviteOk(owner, leader.id, teamId, p2.publicId)).rows[0].id as string;
 
     const a = await openSession(name);
     const b = await openSession(name);
@@ -162,9 +162,9 @@ describe("Round 10 concurrency: acceptance against a full squad after consent wi
     const teamId = await makeSquad(owner, leader, [m1, m2], "Accept Squad");
     // P is invited while the squad has three members, then the fourth seat fills.
     const p = await makePlayer(owner, "accP");
-    const { rows } = await asUser(owner, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, p.publicId]);
+    const { rows } = await inviteOk(owner, leader.id, teamId, p.publicId);
     const inv = rows[0].id as string;
-    await asUser(owner, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, m3.publicId]).then(async (r) => {
+    await inviteOk(owner, leader.id, teamId, m3.publicId).then(async (r) => {
       await asUser(owner, m3.id, "select public.respond_to_squad_invitation($1, true)", [r.rows[0].id]);
     });
     await consentSquad(owner, t, teamId, [leader, m1, m2, m3]);

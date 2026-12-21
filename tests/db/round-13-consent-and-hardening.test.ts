@@ -5,16 +5,7 @@ import { join } from "node:path";
 import type pg from "pg";
 import { freshDatabase, migrationsDir, publishTestLegalVersions } from "./harness";
 import { backendPid, beginAs, openSession, waitUntilBlocked } from "./concurrency-helpers";
-import {
-  asUser,
-  consentSquad,
-  expectFail,
-  makePlayer,
-  makeSquad,
-  makeTournament,
-  type Player,
-  type Q,
-} from "./milestone-4-helpers";
+import { asUser, consentSquad, expectFail, inviteOk, inviteRefused, makePlayer, makeSquad, makeTournament, type Player, type Q } from "./milestone-4-helpers";
 
 /**
  * Round 13: squad consent (M2), invitation cooldowns and caps (M1, L3), and the registration
@@ -194,13 +185,13 @@ describe("Round 13 (M1, L3): invitation cooldown, per-player cap and stale decli
     const leader = await makePlayer(c, "cdL");
     const target = await makePlayer(c, "cdT");
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Cooldown Squad"])).rows[0].id as string;
-    const inv = (await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, target.publicId])).rows[0].id as string;
+    const inv = (await inviteOk(c, leader.id, teamId, target.publicId)).rows[0].id as string;
     await asUser(c, target.id, "select public.respond_to_squad_invitation($1, false)", [inv]);
 
-    await expectFail(asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, target.publicId]), /PLAYER_UNAVAILABLE/);
+    await inviteRefused(c, leader.id, teamId, target.publicId, "PLAYER_UNAVAILABLE");
 
     await ageInvitation(c, inv, "8 days");
-    await asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, target.publicId]);
+    await inviteOk(c, leader.id, teamId, target.publicId);
   });
 
   it("no player receives more than five invitations in seven days, across squads and statuses", async () => {
@@ -209,12 +200,12 @@ describe("Round 13 (M1, L3): invitation cooldown, per-player cap and stale decli
     for (let i = 0; i < 5; i++) {
       const leader = await makePlayer(c, `capL${i}`);
       const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", [`Cap ${i}`])).rows[0].id as string;
-      const inv = (await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, target.publicId])).rows[0].id as string;
+      const inv = (await inviteOk(c, leader.id, teamId, target.publicId)).rows[0].id as string;
       await asUser(c, target.id, "select public.respond_to_squad_invitation($1, false)", [inv]);
     }
     const leader6 = await makePlayer(c, "capL6");
     const team6 = (await asUser(c, leader6.id, "select public.create_squad($1) as id", ["Cap six"])).rows[0].id as string;
-    await expectFail(asUser(c, leader6.id, "select public.invite_to_squad($1, $2)", [team6, target.publicId]), /PLAYER_UNAVAILABLE/);
+    await inviteRefused(c, leader6.id, team6, target.publicId, "PLAYER_UNAVAILABLE");
   });
 
   it("a stale pending invitation can be declined, but cannot be accepted", async () => {
@@ -222,7 +213,7 @@ describe("Round 13 (M1, L3): invitation cooldown, per-player cap and stale decli
     const leader = await makePlayer(c, "stL");
     const target = await makePlayer(c, "stT");
     const teamId = (await asUser(c, leader.id, "select public.create_squad($1) as id", ["Stale Squad"])).rows[0].id as string;
-    const inv = (await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, target.publicId])).rows[0].id as string;
+    const inv = (await inviteOk(c, leader.id, teamId, target.publicId)).rows[0].id as string;
     await ageInvitation(c, inv, "8 days");
     await expectFail(asUser(c, target.id, "select public.respond_to_squad_invitation($1, true)", [inv]), /INVITATION_EXPIRED/);
     await asUser(c, target.id, "select public.respond_to_squad_invitation($1, false)", [inv]);
@@ -306,6 +297,9 @@ describe("Round 13: rollback of the consent migration", () => {
     const post = await freshDatabase({ database: "tech_gamer_r13_rb_post" });
     clients.push(pre, post);
     // Round 14 sits on top of 101300: its rollback runs first, as the chain requires.
+    // Round 21 migrations sit on top of 101400 and roll back first, newest first.
+    await post.query(rollback("R_J_20261218101600_player_lookup_limiter.sql"));
+    await post.query(rollback("R_I_20261218101500_public_standings.sql"));
     await post.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql"));
     await post.query(rollback("R_G_20261218101300_registration_consent_and_hardening.sql"));
     const state = async (c: pg.Client) => {
@@ -332,6 +326,9 @@ describe("Round 13: rollback of the read-identity migration", () => {
     const pre = await freshDatabase({ database: "tech_gamer_r13_rbf_pre", stopBefore: "20261218101200" });
     const post = await freshDatabase({ database: "tech_gamer_r13_rbf_post" });
     clients.push(pre, post);
+    // Round 21 migrations sit on top of 101400 and roll back first, newest first.
+    await post.query(rollback("R_J_20261218101600_player_lookup_limiter.sql"));
+    await post.query(rollback("R_I_20261218101500_public_standings.sql"));
     await post.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql"));
     await post.query(rollback("R_G_20261218101300_registration_consent_and_hardening.sql"));
     await post.query(rollback("R_F_20261218101200_registration_read_identity.sql"));

@@ -15,8 +15,10 @@ import { createServer } from "node:http";
 import { randomUUID, randomBytes } from "node:crypto";
 import {
   expireWithdrawalRequests,
+  getPublicStandingsMock,
   getTournamentForPublic,
   handleRegistrationRpc,
+  setStandingsFixture,
   listTournamentsForPublic,
   resetRegistrations,
   seedRegisteredSquad,
@@ -166,6 +168,9 @@ const server = createServer(async (req, res) => {
     failNextRpc = String(body.name ?? "");
     return sendJson(res, 200, { ok: true });
   }
+  if (p === "/__set-standings" && req.method === "POST") {
+    return sendJson(res, 200, setStandingsFixture(body));
+  }
   if (p === "/__seed-tournaments" && req.method === "POST") {
     return sendJson(res, 200, seedTournaments());
   }
@@ -285,6 +290,14 @@ const server = createServer(async (req, res) => {
     const single = /vnd\.pgrst\.object/.test(req.headers.accept ?? "");
 
     if (table.startsWith("rpc/")) {
+      // Standings are public: anonymous callers get the same answer as signed-in callers.
+      if (table === "rpc/get_public_standings") {
+        if (failNextRpc === "get_public_standings") {
+          failNextRpc = null;
+          return sendJson(res, 503, { message: "unavailable", code: "UPSTREAM", details: null, hint: null });
+        }
+        return sendJson(res, 200, getPublicStandingsMock(body));
+      }
       if (!caller) return sendJson(res, 401, { message: "JWT required" });
       return handleRpc(table.slice(4), body, caller, res);
     }

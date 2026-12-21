@@ -83,9 +83,42 @@ export async function makeSquad(c: pg.Client, leader: Player, others: Player[], 
   const { rows } = await asUser(c, leader.id, "select public.create_squad($1) as id", [name]);
   const teamId = rows[0].id as string;
   for (const m of others) {
-    const { rows: inv } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, m.publicId]);
+    const { rows: inv } = await inviteOk(c, leader.id, teamId, m.publicId);
     await asUser(c, m.id, "select public.respond_to_squad_invitation($1, true)", [inv[0].id]);
   }
   return teamId;
 }
 
+
+/**
+ * invite_to_squad (Round 21) returns a status object instead of raising, so each attempt is logged even when refused.
+ * The raw call, for tests that check the status directly.
+ */
+export async function inviteRaw(c: pg.Client, uid: string, teamId: string, publicId: string): Promise<{ status: string; invitation_id?: string }> {
+  const { rows } = await asUser(c, uid, "select public.invite_to_squad($1, $2) as result", [teamId, publicId]);
+  return rows[0].result as { status: string; invitation_id?: string };
+}
+
+/** Successful invitation. Returns the same row shape as the old call, so callers can read rows[0].id. */
+export async function inviteOk(c: pg.Client, uid: string, teamId: string, publicId: string): Promise<{ rows: { id: string }[] }> {
+  const r = await inviteRaw(c, uid, teamId, publicId);
+  assert.equal(r.status, "OK", `expected OK, got ${r.status}`);
+  return { rows: [{ id: r.invitation_id as string }] };
+}
+
+/**
+ * Refused invitation. Asserts the exact status code and that this refusal was written to the attempt log,
+ * so a refusal is counted against the limiter.
+ */
+export async function inviteRefused(c: pg.Client, uid: string, teamId: string, publicId: string, code: string): Promise<void> {
+  const before = await refusedAttempts(c, uid);
+  const r = await inviteRaw(c, uid, teamId, publicId);
+  assert.equal(r.status, code, `expected ${code}, got ${r.status}`);
+  assert.equal(await refusedAttempts(c, uid), before + 1, "a refused lookup must be logged");
+}
+
+/** Number of refused lookups logged for an account. Reads as the table owner, since clients cannot read the log. */
+export async function refusedAttempts(c: pg.Client, uid: string): Promise<number> {
+  const { rows } = await c.query("select count(*)::int as n from public.player_lookup_attempts where actor_id = $1 and outcome = 'refused'", [uid]);
+  return rows[0].n as number;
+}

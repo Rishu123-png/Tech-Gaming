@@ -18,10 +18,13 @@ export function LeaderboardBoard({
   initialMode,
   solo,
   squad,
+  error = false,
 }: {
   initialMode: LeaderboardMode;
   solo: LeaderboardEntry[];
   squad: LeaderboardEntry[];
+  /** True when the standings could not be loaded. Shows an explicit alert, never placeholder data. */
+  error?: boolean;
 }) {
   const [mode, setMode] = useState<LeaderboardMode>(initialMode);
   const isSquad = mode === "squad";
@@ -38,12 +41,19 @@ export function LeaderboardBoard({
       />
 
       <div id="leaderboard-panel" role="tabpanel" key={mode} className="animate-fade-up">
-        <LeaderboardTable
-          animate
-          entries={isSquad ? squad : solo}
-          nameLabel={isSquad ? "Squad name" : "Player IGN"}
-          caption={isSquad ? "Squad standings" : "Solo standings"}
-        />
+        {error ? (
+          <div role="alert" className="rounded-lg border border-line bg-panel p-6">
+            <p className="font-display text-lg font-bold uppercase tracking-wide">Standings could not be loaded</p>
+            <p className="mt-2 text-sm leading-relaxed text-mist">Something went wrong while loading the standings. Refresh the page to try again.</p>
+          </div>
+        ) : (
+          <LeaderboardTable
+            animate
+            entries={isSquad ? squad : solo}
+            nameLabel={isSquad ? "Squad name" : "Player IGN"}
+            caption={isSquad ? "Squad standings" : "Solo standings"}
+          />
+        )}
       </div>
     </div>
   );

@@ -37,9 +37,24 @@ export function seedTournaments() {
   return rows;
 }
 
+/** TEST-ONLY standings fixtures, keyed `${tournamentId}|${format}`. Empty unless a test sets them. */
+const standingsFixtures = new Map();
+
+/** Test hook: sets the rows the public standings RPC returns for one tournament and format. */
+export function setStandingsFixture({ tournament_id, format, rows }) {
+  standingsFixtures.set(`${tournament_id}|${format}`, rows);
+  return { ok: true };
+}
+
+/** Mirrors get_public_standings: public, no caller needed, unknown tournament or format gives []. */
+export function getPublicStandingsMock(body) {
+  return standingsFixtures.get(`${body.p_tournament_id}|${body.p_format}`) ?? [];
+}
+
 export function resetRegistrations() {
   registrations.clear(); teams.clear(); teamMembers.clear(); invitations.clear(); consents.clear();
   withdrawalRequests.clear(); withdrawalDecisions.clear();
+  standingsFixtures.clear();
   seedTournaments();
 }
 
@@ -267,6 +282,8 @@ export function handleRegistrationRpc(name, body, caller, ctx) {
   };
   const sendOk = (value) => { sendJson(res, 200, value); return true; };
   const err = (code) => { fail(res, sendJson, code); return true; };
+  // invite_to_squad answers 200 with a status, like the database wrapper (Round 21).
+  const sendStatus = (status, invitationId) => { sendJson(res, 200, invitationId ? { status, invitation_id: invitationId } : { status }); return true; };
 
   if (name === "register_solo") {
     const t = tournaments.get(body.p_tournament_id);
@@ -314,18 +331,19 @@ export function handleRegistrationRpc(name, body, caller, ctx) {
 
   if (name === "invite_to_squad") {
     const team = teams.get(body.p_team_id);
-    if (!team || team.leader_id !== caller.id) return err("TEAM_NOT_FOUND");
-    if (teamMembers.get(team.id).size >= SQUAD_SIZE) return err("SQUAD_FULL");
+    if (!team || team.leader_id !== caller.id) return sendStatus("TEAM_NOT_FOUND");
+    if (teamMembers.get(team.id).size >= SQUAD_SIZE) return sendStatus("SQUAD_FULL");
     const target = [...profiles.values()].find((p) => p.public_id === body.p_player_public_id);
-    // Same message for unknown, ineligible and already-invited targets: no existence leak.
-    if (!target || !target.free_fire_ign || target.account_status !== "active" || !target.onboarding_completed_at) return err("PLAYER_UNAVAILABLE");
-    if (teamMembers.get(team.id).has(target.id)) return err("ALREADY_MEMBER");
+    // Same status for unknown, ineligible, already-member and already-invited targets: no existence leak.
+    // Matches the real invite_to_squad wrapper: a refusal is a 200 with a status, so the attempt is logged.
+    if (!target || !target.free_fire_ign || target.account_status !== "active" || !target.onboarding_completed_at) return sendStatus("PLAYER_UNAVAILABLE");
+    if (teamMembers.get(team.id).has(target.id)) return sendStatus("PLAYER_UNAVAILABLE");
     const live = [...invitations.values()].filter((i) => i.team_id === team.id && i.status === "pending" && Date.now() - Date.parse(i.created_at) < INVITE_TTL_MS);
-    if (live.some((i) => i.target_id === target.id)) return err("ALREADY_INVITED");
-    if (live.length >= 3) return err("SQUAD_INVITATION_LIMIT");
+    if (live.some((i) => i.target_id === target.id)) return sendStatus("PLAYER_UNAVAILABLE");
+    if (live.length >= 3) return sendStatus("SQUAD_INVITATION_LIMIT");
     const id = randomUUID();
     invitations.set(id, { id, team_id: team.id, target_id: target.id, target_public_id: target.public_id, status: "pending", created_at: new Date().toISOString() });
-    return sendOk(id);
+    return sendStatus("OK", id);
   }
 
   if (name === "respond_to_squad_invitation") {

@@ -4,7 +4,7 @@ import type pg from "pg";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { freshDatabase, migrationsDir, publishTestLegalVersions } from "./harness";
-import { asUser, consentSquad, expectFail, makePlayer, makeSquad, makeTournament, type Player, type Q } from "./milestone-4-helpers";
+import { asUser, consentSquad, expectFail, inviteOk, inviteRefused, makePlayer, makeSquad, makeTournament, type Player, type Q } from "./milestone-4-helpers";
 
 const clients: pg.Client[] = [];
 after(async () => {
@@ -153,8 +153,8 @@ describe("Milestone 4 (R8): squads, invitations and squad registration", () => {
     const other = await makePlayer(c, "oth");
     const { rows } = await asUser(c, leader.id, "select public.create_squad($1) as id", ["Gamma"]);
     const teamId = rows[0].id as string;
-    await expectFail(asUser(c, other.id, "select public.invite_to_squad($1, $2)", [teamId, leader.publicId]), /TEAM_NOT_FOUND/);
-    await expectFail(asUser(c, leader.id, "select public.invite_to_squad($1, $2)", [teamId, "TG-000000"]), /PLAYER_UNAVAILABLE/);
+    await inviteRefused(c, other.id, teamId, leader.publicId, "TEAM_NOT_FOUND");
+    await inviteRefused(c, leader.id, teamId, "TG-000000", "PLAYER_UNAVAILABLE");
   });
 
   it("a squad holds at most four players: the fourth seat is enforced at acceptance", async () => {
@@ -166,8 +166,8 @@ describe("Milestone 4 (R8): squads, invitations and squad registration", () => {
     for (let i = 1; i <= 4; i++) others.push(await makePlayer(c, `cap${i}`));
     const teamId = await makeSquad(c, leader, others.slice(0, 2), "Full Squad");
     // Leader + 2 members = 3 seats. Two invitations may both be pending; only one can be accepted.
-    const { rows: i3 } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, others[2].publicId]);
-    const { rows: i4 } = await asUser(c, leader.id, "select public.invite_to_squad($1, $2) as id", [teamId, others[3].publicId]);
+    const { rows: i3 } = await inviteOk(c, leader.id, teamId, others[2].publicId);
+    const { rows: i4 } = await inviteOk(c, leader.id, teamId, others[3].publicId);
     await asUser(c, others[2].id, "select public.respond_to_squad_invitation($1, true)", [i3[0].id]);
     await expectFail(asUser(c, others[3].id, "select public.respond_to_squad_invitation($1, true)", [i4[0].id]), /SQUAD_FULL/);
   });
@@ -289,6 +289,9 @@ describe("Milestone 4 (R8): migration ordering and rollback safety", () => {
     const pre = await freshDatabase({ database: "tech_gamer_m4_rb_pre", stopBefore: "20261218101000" });
     const post = await freshDatabase({ database: "tech_gamer_m4_rb_post" });
     clients.push(pre, post);
+    // Round 21 migrations sit on top of 101400 and roll back first, newest first.
+    await post.query(rollback("R_J_20261218101600_player_lookup_limiter.sql"));
+    await post.query(rollback("R_I_20261218101500_public_standings.sql"));
     await post.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql"));
     await post.query(rollback("R_G_20261218101300_registration_consent_and_hardening.sql"));
     await post.query(rollback("R_F_20261218101200_registration_read_identity.sql"));

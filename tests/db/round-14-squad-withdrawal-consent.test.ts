@@ -408,6 +408,9 @@ describe("Round 14: rollback R_H", () => {
     const pre = await freshDatabase({ database: "tech_gamer_r14_rbh_pre", stopBefore: "20261218101400" });
     const post = await freshDatabase({ database: "tech_gamer_r14_rbh_post" });
     clients.push(pre, post);
+    // Round 21 migrations sit on top of 101400 and roll back first, newest first.
+    await post.query(rollback("R_J_20261218101600_player_lookup_limiter.sql"));
+    await post.query(rollback("R_I_20261218101500_public_standings.sql"));
     await post.query(rollback("R_H_20261218101400_squad_withdrawal_consent.sql"));
     const def = async (c: pg.Client, sig: string) =>
       (await c.query("select md5(pg_get_functiondef($1::regprocedure)) as d", [sig])).rows[0].d;
