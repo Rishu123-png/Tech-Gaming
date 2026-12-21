@@ -13,7 +13,9 @@ import {
   createSquadAction,
   registerSoloAction,
   registerSquadAction,
+  requestSquadWithdrawalAction,
   respondToInvitationAction,
+  respondToWithdrawalAction,
   revokeSquadConsentAction,
   withdrawRegistrationAction,
 } from "@/app/actions/registration";
@@ -225,6 +227,119 @@ export function ConsentForm({ tournamentId, teamId, consented }: { tournamentId:
       <Pending variant={consented ? "secondary" : "primary"} className="w-full sm:w-auto">
         {consented ? "Withdraw my consent" : "I agree to this registration"}
       </Pending>
+      <Feedback state={state} />
+    </form>
+  );
+}
+
+/**
+ * Leader starts a squad withdrawal request. Two steps, like the solo withdrawal: the leader reads what the
+ * request means and when it expires, ticks the confirmation, then sends it. The database checks everything again.
+ */
+export function StartSquadWithdrawalForm({
+  registrationId,
+  expiresBy,
+  available,
+}: {
+  registrationId: string;
+  expiresBy: string | null;
+  /** False once a request is open. The component stays mounted so its success message survives the refresh. */
+  available: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [state, action] = useActionState(requestSquadWithdrawalAction, IDLE);
+  const headingId = `start-withdrawal-${registrationId}`;
+  const sent = state.status === "success";
+
+  // Stays mounted for the leader, so an error after a refresh (for example, the tournament closing) is still shown.
+  if (!available || !open || sent) {
+    return (
+      <div className="flex flex-col gap-3">
+        {available && !sent ? (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className={buttonClasses("ghost", "md", "min-h-11 w-full border border-live/40 text-paper hover:border-live sm:w-auto")}
+          >
+            Start withdrawal request
+          </button>
+        ) : null}
+        <Feedback state={state} />
+      </div>
+    );
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-md border border-live/40 bg-live/5 p-4">
+      <h3 id={headingId} className="font-display text-lg font-bold uppercase">
+        Start a withdrawal request?
+      </h3>
+      <p className="text-sm leading-relaxed text-mist">
+        Withdrawing a squad is permanent. It needs approval from all four registered members, and you are one of them. Any member who declines cancels the request.
+      </p>
+      <p className="text-sm leading-relaxed text-mist">
+        This request expires{" "}
+        {expiresBy ? <time className="font-semibold text-paper">{expiresBy}</time> : "at the registration deadline"}. If all four members have not approved by then, the squad stays registered. The final expiry is set when you send the request.
+      </p>
+      <form action={action} className="flex flex-col gap-4">
+        <input type="hidden" name="registrationId" value={registrationId} />
+        <label className="flex min-h-11 items-start gap-3 text-[15px] leading-relaxed text-paper">
+          <input name="confirm" value="yes" type="checkbox" required className="mt-1 size-5 shrink-0 accent-live" />
+          <span>I understand all four members must approve, and that a withdrawn squad cannot be restored or re-entered.</span>
+        </label>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Pending className="bg-live hover:bg-live/90" disabled={sent}>
+            Send withdrawal request
+          </Pending>
+          <button type="button" onClick={() => setOpen(false)} className={buttonClasses("secondary", "md", "min-h-11")}>
+            Not now
+          </button>
+        </div>
+        <Feedback state={state} />
+      </form>
+    </section>
+  );
+}
+
+/**
+ * One member's decision. Approve and Decline share one form, so the server gets one request id and one
+ * decision. After a successful answer both buttons stay disabled, and the page refresh removes them.
+ */
+export function WithdrawalDecisionForm({
+  requestId,
+  label,
+  available,
+  answeredAs,
+}: {
+  requestId: string;
+  label: string;
+  /** True only while the database would accept a decision from this member. */
+  available: boolean;
+  /** The member's recorded decision, shown in place of the buttons. */
+  answeredAs: "approve" | "decline" | null;
+}) {
+  const [state, action] = useActionState(respondToWithdrawalAction, IDLE);
+  const answered = state.status === "success";
+  const showButtons = available && !answered;
+  // Mounted while the caller is a member, so an error or success after a refresh still reaches the screen.
+  // Nothing is drawn when there is nothing to say; the component instance (and its state) stays mounted.
+  if (!showButtons && !answeredAs && state.status === "idle") return null;
+  return (
+    <form action={action} aria-label={label} className="flex flex-col gap-3">
+      <input type="hidden" name="requestId" value={requestId} />
+      {showButtons ? (
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Pending name="decision" value="approve" className="sm:w-auto">
+            Approve withdrawal
+          </Pending>
+          <Pending name="decision" value="decline" variant="secondary" className="sm:w-auto">
+            Decline withdrawal
+          </Pending>
+        </div>
+      ) : null}
+      {!showButtons && answeredAs && !answered ? (
+        <p className="text-sm text-mist">You {answeredAs === "approve" ? "approved" : "declined"} this request.</p>
+      ) : null}
       <Feedback state={state} />
     </form>
   );

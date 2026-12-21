@@ -1,7 +1,9 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SupabaseNotConfiguredError } from "@/lib/supabase/env";
+import { parseWithdrawalRequests } from "./withdrawal";
 import type {
+  WithdrawalRequest,
   MySquad,
   MySquadInvitation,
   MyRegistration,
@@ -96,5 +98,19 @@ export async function getSquadConsentStatus(tournamentId: string, teamId: string
     });
     if (error) return { ok: false, reason: "unavailable" };
     return { ok: true, data: (data as SquadConsentStatus | null) ?? null };
+  });
+}
+
+/**
+ * Withdrawal requests for entries the caller is registered in. Rows that fail the shape check make the
+ * whole load fail, so the page shows an error instead of a partial or guessed list.
+ */
+export async function getMyWithdrawalRequests(): Promise<LoadResult<WithdrawalRequest[]>> {
+  return withClient(async (supabase) => {
+    const { data, error } = await supabase.rpc("list_my_withdrawal_requests");
+    if (error) return { ok: false, reason: "unavailable" };
+    const parsed = parseWithdrawalRequests(data);
+    if (!parsed.ok) return { ok: false, reason: "unavailable" };
+    return { ok: true, data: parsed.data };
   });
 }

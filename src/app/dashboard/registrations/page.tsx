@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarClock } from "lucide-react";
 import { getPlayerState } from "@/lib/auth/state";
-import { getMyRegistrations, listPublicTournaments } from "@/lib/registration/queries";
+import { getMyRegistrations, getMySquads, getMyWithdrawalRequests, listPublicTournaments } from "@/lib/registration/queries";
 import {
-  SQUAD_CONSENT_WITHDRAWAL,
   WITHDRAWAL_WARNING,
   closedMessage,
   entryStatusLabel,
   registrationWindow,
   soloAvailability,
 } from "@/lib/registration/rules";
-import type { MyRegistration, PublicTournament } from "@/lib/registration/types";
+import type { MyRegistration, PublicTournament, WithdrawalRequest } from "@/lib/registration/types";
+import { SquadWithdrawalSection } from "@/components/registration/withdrawal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ButtonLink } from "@/components/ui/Button";
 import { Panel, StatusPill } from "@/components/dashboard/Panel";
@@ -34,7 +34,15 @@ export default async function RegistrationsPage() {
   if (state.status !== "ready") return null;
 
   const now = new Date();
-  const [tournaments, registrations] = await Promise.all([listPublicTournaments(), getMyRegistrations()]);
+  const [tournaments, registrations, requests, squads] = await Promise.all([
+    listPublicTournaments(),
+    getMyRegistrations(),
+    getMyWithdrawalRequests(),
+    getMySquads(),
+  ]);
+  const callerPublicId = state.profile.public_id;
+  const tournamentStatusById = new Map(tournaments.ok ? tournaments.data.map((t) => [t.id, t.status]) : []);
+  const squadRoleById = new Map(squads.ok ? squads.data.map((s) => [s.team_id, s.role]) : []);
 
   return (
     <div className="flex flex-col gap-10">
@@ -76,7 +84,16 @@ export default async function RegistrationsPage() {
           <ul className="grid gap-5">
             {registrations.data.map((r) => (
               <li key={r.id}>
-                <EntryCard entry={r} now={now} />
+                <EntryCard
+                  entry={r}
+                  now={now}
+                  tournamentStatus={tournamentStatusById.get(r.tournament_id) ?? null}
+                  isLeader={r.team_id ? squadRoleById.get(r.team_id) === "leader" : false}
+                  leaderKnown={squads.ok}
+                  requests={requests.ok ? requests.data.filter((w) => w.registration_id === r.id) : []}
+                  requestsUnavailable={!requests.ok}
+                  callerPublicId={callerPublicId}
+                />
               </li>
             ))}
           </ul>
@@ -152,18 +169,33 @@ function TournamentEntryCard({
   );
 }
 
-function EntryCard({ entry: r, now }: { entry: MyRegistration; now: Date }) {
+function EntryCard({
+  entry: r,
+  now,
+  tournamentStatus,
+  isLeader,
+  leaderKnown,
+  requests,
+  requestsUnavailable,
+  callerPublicId,
+}: {
+  entry: MyRegistration;
+  now: Date;
+  tournamentStatus: string | null;
+  isLeader: boolean;
+  leaderKnown: boolean;
+  requests: WithdrawalRequest[];
+  requestsUnavailable: boolean;
+  callerPublicId: string | null;
+}) {
   const withdrawn = r.status === "withdrawn";
   const deadlinePassed = r.registration_deadline ? now.getTime() >= new Date(r.registration_deadline).getTime() : false;
+  // Solo entries only. Squad entries leave through four-member consent, shown in SquadWithdrawalSection.
   const notAvailableReason = withdrawn
     ? "This entry has been withdrawn. Withdrawal is permanent, and the entry cannot be restored."
-    : r.format === "squad" && !r.can_withdraw
-      ? deadlinePassed
-        ? "Withdrawal is closed because the registration deadline has passed."
-        : SQUAD_CONSENT_WITHDRAWAL
-      : deadlinePassed
-        ? "Withdrawal is closed because the registration deadline has passed."
-        : "Withdrawal isn't available for this entry right now. It is open only to the solo player or the squad leader, before the deadline, while the tournament is upcoming.";
+    : deadlinePassed
+      ? "Withdrawal is closed because the registration deadline has passed."
+      : "Withdrawal isn't available for this entry right now. It is open only to the solo player, before the deadline, while the tournament is upcoming.";
 
   return (
     <Panel id={`entry-${r.id}`} title={r.tournament_title} eyebrow={r.format === "squad" ? "Squad entry" : "Solo entry"} className="flex flex-col gap-5">
@@ -183,7 +215,18 @@ function EntryCard({ entry: r, now }: { entry: MyRegistration; now: Date }) {
         </div>
       </dl>
       <RosterList members={r.roster} label={`Roster for ${r.tournament_title}`} />
-      {withdrawn ? (
+      {r.format === "squad" ? (
+        <SquadWithdrawalSection
+          entry={r}
+          requests={requests}
+          requestsUnavailable={requestsUnavailable}
+          isLeader={isLeader}
+          leaderKnown={leaderKnown}
+          tournamentStatus={tournamentStatus}
+          callerPublicId={callerPublicId}
+          now={now}
+        />
+      ) : withdrawn ? (
         <InfoNote>{notAvailableReason}</InfoNote>
       ) : (
         <div className="flex flex-col gap-3 border-t border-line pt-4">

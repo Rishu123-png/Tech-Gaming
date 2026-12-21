@@ -14,7 +14,10 @@ import {
   squadTournamentSchema,
   tournamentIdSchema,
   withdrawSchema,
+  withdrawalDecisionSchema,
+  withdrawalRequestSchema,
 } from "@/lib/registration/schemas";
+import { respondOutcomeMessage } from "@/lib/registration/withdrawal";
 import type { z } from "zod";
 
 /**
@@ -25,7 +28,7 @@ import type { z } from "zod";
 
 const NOT_CONFIGURED = "Registration is not connected yet. The site owner needs to finish the Supabase setup.";
 
-type RpcOutcome = { ok: true } | { ok: false; message: string };
+type RpcOutcome = { ok: true; data: unknown } | { ok: false; message: string };
 
 async function callRpc(fn: string, args: Record<string, unknown>): Promise<RpcOutcome> {
   let supabase;
@@ -35,12 +38,12 @@ async function callRpc(fn: string, args: Record<string, unknown>): Promise<RpcOu
     if (err instanceof SupabaseNotConfiguredError) return { ok: false, message: NOT_CONFIGURED };
     throw err;
   }
-  const { error } = await supabase.rpc(fn, args);
+  const { data, error } = await supabase.rpc(fn, args);
   if (error) {
     // RAISE EXCEPTION messages are stable error codes. Anything unexpected becomes the generic message.
     return { ok: false, message: registrationErrorMessage(error.message) };
   }
-  return { ok: true };
+  return { ok: true, data };
 }
 
 /** Validates the form, runs one RPC, and returns the form state. Errors are safe, player-facing text. */
@@ -48,21 +51,24 @@ async function run<S extends z.ZodType>(
   schema: S,
   formData: FormData,
   rpc: (input: z.output<S>) => Promise<RpcOutcome>,
-  success: string,
+  success: string | ((data: unknown) => string),
 ): Promise<FormState> {
   const raw = formFields(formData);
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     return { status: "error", message: "Check the highlighted fields.", fieldErrors: fieldErrorsFrom(parsed.error), values: raw };
   }
+  let outcome: RpcOutcome;
   try {
-    const outcome = await rpc(parsed.data);
-    if (!outcome.ok) return { status: "error", message: outcome.message, values: raw };
+    outcome = await rpc(parsed.data);
   } catch {
+    revalidatePath("/dashboard", "layout");
     return { status: "error", message: GENERIC_REGISTRATION_ERROR, values: raw };
   }
+  // Refresh after a refusal too, so a request that has just expired or been decided stops offering buttons.
   revalidatePath("/dashboard", "layout");
-  return { status: "success", message: success };
+  if (!outcome.ok) return { status: "error", message: outcome.message, values: raw };
+  return { status: "success", message: typeof success === "function" ? success(outcome.data) : success };
 }
 
 export async function registerSoloAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -129,5 +135,28 @@ export async function revokeSquadConsentAction(_prev: FormState, formData: FormD
     formData,
     ({ tournamentId, teamId }) => callRpc("revoke_squad_registration_consent", { p_tournament_id: tournamentId, p_team_id: teamId }),
     "Your consent has been withdrawn.",
+  );
+}
+
+/**
+ * Squad withdrawal consent. The leader starts a request; each registered member decides once. None of these
+ * actions writes a table or changes registration status: the database does that, only when all four approve.
+ */
+export async function requestSquadWithdrawalAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  return run(
+    withdrawalRequestSchema,
+    formData,
+    ({ registrationId }) => callRpc("request_squad_withdrawal", { p_registration_id: registrationId }),
+    "Withdrawal request sent. All four members must approve it before the entry is withdrawn.",
+  );
+}
+
+export async function respondToWithdrawalAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  return run(
+    withdrawalDecisionSchema,
+    formData,
+    ({ requestId, decision }) =>
+      callRpc("respond_to_withdrawal_request", { p_request_id: requestId, p_approve: decision === "approve" }),
+    (data) => respondOutcomeMessage(data),
   );
 }

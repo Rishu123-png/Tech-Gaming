@@ -152,7 +152,7 @@ describe("Round 10 concurrency: two withdrawals of the same entry", () => {
 
 describe("Round 10 concurrency: acceptance against a full squad after consent withdrawal", () => {
   it("a completed four-member withdrawal does not free a seat, so an acceptance is refused as SQUAD_FULL", async () => {
-    const { owner, name } = await setup("tech_gamer_r10_conc_accept");
+    const { owner } = await setup("tech_gamer_r10_conc_accept");
     const q: Q = (s, p) => owner.query(s, p);
     const t = await makeTournament(q, "squad");
     const leader = await makePlayer(owner, "accL");

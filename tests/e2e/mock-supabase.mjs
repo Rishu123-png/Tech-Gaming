@@ -14,10 +14,12 @@
 import { createServer } from "node:http";
 import { randomUUID, randomBytes } from "node:crypto";
 import {
+  expireWithdrawalRequests,
   getTournamentForPublic,
   handleRegistrationRpc,
   listTournamentsForPublic,
   resetRegistrations,
+  seedRegisteredSquad,
   seedTournaments,
 } from "./mock-registration.mjs";
 
@@ -34,6 +36,8 @@ const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 // The published fixture is TEST-ONLY and is not legal text. Tests publish it with /__set-legal.
 const PUBLISHED_TEST_VERSION = "test-legal-2026-12";
 let legalPublished = false;
+/** TEST-ONLY: the name of the next RPC to fail with a network-style error, or null. */
+let failNextRpc = null;
 const legalAccepts = (v) => legalPublished && v === PUBLISHED_TEST_VERSION;
 function legalRows() {
   const drafts = [
@@ -126,6 +130,7 @@ const server = createServer(async (req, res) => {
   if (p === "/__reset" && req.method === "POST") {
     users.clear(); profiles.clear(); uidRequests.clear(); acceptances.clear(); mailbox.clear(); tokens.clear();
     legalPublished = false;
+    failNextRpc = null;
     resetRegistrations();
     return sendJson(res, 200, { ok: true });
   }
@@ -148,6 +153,18 @@ const server = createServer(async (req, res) => {
       date_of_birth: "1999-04-12", onboarding_completed_at: body.onboarded === false ? null : created, created_at: created,
     });
     return sendJson(res, 200, { id, public_id: publicId, email });
+  }
+  if (p === "/__seed-squad" && req.method === "POST") {
+    // TEST-ONLY: a squad of four (leader included), every member consented, registered in a squad tournament.
+    const out = seedRegisteredSquad(body, profiles);
+    return out ? sendJson(res, 200, out) : sendJson(res, 400, { message: "seed refused" });
+  }
+  if (p === "/__expire-withdrawals" && req.method === "POST") {
+    return sendJson(res, 200, expireWithdrawalRequests());
+  }
+  if (p === "/__fail-next-rpc" && req.method === "POST") {
+    failNextRpc = String(body.name ?? "");
+    return sendJson(res, 200, { ok: true });
   }
   if (p === "/__seed-tournaments" && req.method === "POST") {
     return sendJson(res, 200, seedTournaments());
@@ -316,6 +333,11 @@ const server = createServer(async (req, res) => {
 });
 
 function handleRpc(name, body, caller, res) {
+  if (failNextRpc === name) {
+    // Simulates a dropped connection or upstream outage. The app must show its generic message.
+    failNextRpc = null;
+    return sendJson(res, 503, { message: "unavailable", code: "UPSTREAM", details: null, hint: null });
+  }
   const row = profiles.get(caller.id);
   const fail = (msg) => sendJson(res, 400, { code: "P0001", message: msg, details: null, hint: null });
   if (handleRegistrationRpc(name, body, caller, { res, sendJson, profiles, users })) return;

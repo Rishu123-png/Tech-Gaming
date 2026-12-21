@@ -44,6 +44,18 @@ export const withdrawSchema = z.object({
   confirm: z.literal("yes", { error: "Confirm that you understand withdrawal is permanent." }),
 });
 
+/** Squad withdrawal request: the leader confirms that all four members must approve. */
+export const withdrawalRequestSchema = z.object({
+  registrationId: uuidSchema,
+  confirm: z.literal("yes", { error: "Confirm that all four members must approve before the entry is withdrawn." }),
+});
+
+/** One member's decision on one request. The database checks who is asking; this only checks the shape. */
+export const withdrawalDecisionSchema = z.object({
+  requestId: uuidSchema,
+  decision: z.enum(["approve", "decline"], { error: "Choose approve or decline." }),
+});
+
 export const inviteSchema = z.object({
   teamId: uuidSchema,
   playerId: playerIdSchema,

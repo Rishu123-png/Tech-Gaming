@@ -111,6 +111,4 @@ export function isInvitationStale(createdAt: string | null | undefined, now: Dat
 export const WITHDRAWAL_WARNING =
   "Withdrawal is permanent. Once withdrawn, you cannot enter this tournament again, and the entry cannot be restored.";
 
-/** Squad entries leave only when all four members approve a withdrawal request. */
-export const SQUAD_CONSENT_WITHDRAWAL =
-  "A squad entry is withdrawn only when all four members approve. The squad leader starts the request, and any member can decline it. Withdrawal is permanent.";
+

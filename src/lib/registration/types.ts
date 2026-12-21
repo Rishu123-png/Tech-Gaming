@@ -79,3 +79,33 @@ export interface SquadConsentStatus {
   registered: boolean;
   members: ConsentMember[];
 }
+
+/** Request-level state. `expired` is also derived in the UI when a pending request is past its expiry. */
+export type WithdrawalRequestStatus = "pending" | "completed" | "cancelled" | "expired";
+
+/** One member's decision on a request. `null` means not yet answered. */
+export type MemberDecision = "approve" | "decline" | null;
+
+export interface WithdrawalDecisionRow {
+  /** Player ID only. No account id or UID is returned to members. */
+  public_id: string;
+  decision: MemberDecision;
+}
+
+/** One entry from list_my_withdrawal_requests(). Only requests for entries the caller is registered in. */
+export interface WithdrawalRequest {
+  request_id: string;
+  registration_id: string;
+  tournament_id: string;
+  team_id: string;
+  team_name: string | null;
+  tournament_title: string;
+  status: WithdrawalRequestStatus;
+  created_at: string;
+  expires_at: string;
+  /** True when the caller is the squad leader who raised the request. */
+  is_leader: boolean;
+  /** The database's own answer: pending, not expired, tournament open, deadline not passed, caller undecided. */
+  can_respond: boolean;
+  decisions: WithdrawalDecisionRow[];
+}

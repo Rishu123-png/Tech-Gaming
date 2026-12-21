@@ -19,6 +19,8 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** @type {Map<string, Set<string>>} */ const teamMembers = new Map(); // team id -> Set(user id)
 /** @type {Map<string, any>} */ const invitations = new Map(); // id -> row
 /** @type {Map<string, Set<string>>} */ const consents = new Map(); // `${tid}|${teamId}` -> Set(user id)
+/** @type {Map<string, any>} */ const withdrawalRequests = new Map(); // id -> request row (Round 14 shape)
+/** @type {Map<string, Map<string, {decision: string, decided_at: string}>>} */ const withdrawalDecisions = new Map(); // request id -> Map(user id -> decision)
 
 const deadlineOpen = (t) => t.status === "upcoming" && t.registration_deadline && Date.now() < Date.parse(t.registration_deadline);
 
@@ -37,6 +39,7 @@ export function seedTournaments() {
 
 export function resetRegistrations() {
   registrations.clear(); teams.clear(); teamMembers.clear(); invitations.clear(); consents.clear();
+  withdrawalRequests.clear(); withdrawalDecisions.clear();
   seedTournaments();
 }
 
@@ -106,11 +109,150 @@ function fail(res, sendJson, code) {
   return sendJson(res, 400, { code: "P0001", message: code, details: null, hint: null });
 }
 
+// ---- Round 14 / 15: four-member withdrawal consent (MOCK) -------------------------------------------
+// Mirrors supabase/migrations/20261218101400 in check order and error codes. It is not the database.
+
+const WITHDRAWAL_TTL_MS = 72 * 60 * 60 * 1000;
+
+function decisionsFor(requestId) {
+  if (!withdrawalDecisions.has(requestId)) withdrawalDecisions.set(requestId, new Map());
+  return withdrawalDecisions.get(requestId);
+}
+
+function openRequestFor(registrationId) {
+  const now = Date.now();
+  return [...withdrawalRequests.values()].find((q) => q.registration_id === registrationId && q.status === "pending" && Date.parse(q.expires_at) > now);
+}
+
+/** Closes stale pending requests for an entry, as request_squad_withdrawal does before it checks for an open one. */
+function closeExpiredFor(registrationId) {
+  const now = Date.now();
+  for (const q of withdrawalRequests.values()) {
+    if (q.registration_id === registrationId && q.status === "pending" && Date.parse(q.expires_at) <= now) {
+      q.status = "expired"; q.resolved_at = new Date(now).toISOString();
+    }
+  }
+}
+
+/**
+ * list_my_withdrawal_requests(): requests for entries the caller is a registered member of. Decisions show
+ * Player IDs only. can_respond is the database's own answer, not a client guess.
+ */
+export function myWithdrawalRequests(callerId, profiles) {
+  return [...withdrawalRequests.values()]
+    .filter((q) => registrations.get(q.registration_id)?.member_ids?.includes(callerId))
+    .map((q) => {
+      const r = registrations.get(q.registration_id);
+      const t = tournaments.get(q.tournament_id);
+      const team = teams.get(q.team_id);
+      const decs = decisionsFor(q.id);
+      const open = q.status === "pending" && Date.parse(q.expires_at) > Date.now();
+      const canRespond = open && t.status === "upcoming" && deadlineOpen(t) && !decs.has(callerId);
+      return {
+        request_id: q.id, registration_id: q.registration_id, tournament_id: q.tournament_id, team_id: q.team_id,
+        team_name: team.name, tournament_title: t.title, status: q.status, created_at: q.created_at, expires_at: q.expires_at,
+        is_leader: team.leader_id === callerId, can_respond: Boolean(canRespond),
+        decisions: r.member_ids.map((uid) => ({ public_id: profiles.get(uid).public_id, decision: decs.get(uid)?.decision ?? null }))
+          .sort((a, b) => a.public_id.localeCompare(b.public_id)),
+      };
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+/** TEST-ONLY: make every pending request look expired, as if its 72 hours had passed. */
+export function expireWithdrawalRequests() {
+  const past = new Date(Date.now() - 60 * 1000).toISOString();
+  for (const q of withdrawalRequests.values()) if (q.status === "pending") q.expires_at = past;
+  return { ok: true };
+}
+
+/**
+ * TEST-ONLY: a squad of four, every member consented, and the squad registered in one tournament.
+ * Returns the ids the browser tests need. The leader must be one of the four.
+ */
+export function seedRegisteredSquad(input, profiles) {
+  const t = tournaments.get(input.tournament_id);
+  const members = [...new Set(input.member_ids ?? [])];
+  if (!t || t.format !== "squad" || members.length !== SQUAD_SIZE || !members.includes(input.leader_id)) return null;
+  const teamId = randomUUID();
+  teams.set(teamId, { id: teamId, name: input.name ?? "MOCK Squad", leader_id: input.leader_id, created_at: new Date().toISOString() });
+  teamMembers.set(teamId, new Set(members));
+  consents.set(`${t.id}|${teamId}`, new Set(members));
+  const regId = randomUUID();
+  registrations.set(regId, {
+    id: regId, tournament_id: t.id, format: "squad", status: "submitted", player_id: null, team_id: teamId,
+    created_at: new Date().toISOString(), roster: rosterOf(teamId, profiles), member_ids: members,
+  });
+  return { team_id: teamId, registration_id: regId };
+}
+
+function handleWithdrawalRpc(name, body, caller, ctx) {
+  const { res, sendJson, profiles } = ctx;
+  const sendOk = (value) => { sendJson(res, 200, value); return true; };
+  const err = (code) => { fail(res, sendJson, code); return true; };
+  const profile = profiles.get(caller.id);
+
+  if (name === "request_squad_withdrawal") {
+    const r = registrations.get(body.p_registration_id);
+    const team = r && r.format === "squad" ? teams.get(r.team_id) : null;
+    if (!team || team.leader_id !== caller.id) return err("REGISTRATION_NOT_FOUND");
+    if (!profile || profile.account_status !== "active") return err("ACCOUNT_NOT_ACTIVE");
+    if (r.status === "withdrawn") return err("ALREADY_WITHDRAWN");
+    if (r.status !== "submitted") return err("REGISTRATION_NOT_AVAILABLE");
+    const t = tournaments.get(r.tournament_id);
+    if (t.status !== "upcoming" || !deadlineOpen(t)) return err("WITHDRAWAL_CLOSED");
+    closeExpiredFor(r.id);
+    if (openRequestFor(r.id)) return err("WITHDRAWAL_REQUEST_PENDING");
+    const now = Date.now();
+    const cap = now + WITHDRAWAL_TTL_MS;
+    const expires = Math.min(cap, Date.parse(t.registration_deadline));
+    const id = randomUUID();
+    withdrawalRequests.set(id, {
+      id, registration_id: r.id, tournament_id: r.tournament_id, team_id: r.team_id, requested_by: caller.id,
+      status: "pending", created_at: new Date(now).toISOString(), expires_at: new Date(expires).toISOString(), resolved_at: null,
+    });
+    return sendOk(id);
+  }
+
+  if (name === "respond_to_withdrawal_request") {
+    const q = withdrawalRequests.get(body.p_request_id);
+    const r = q ? registrations.get(q.registration_id) : null;
+    // Only a registered member who is still on the team may answer. Others get the same answer as a missing request.
+    if (!q || !r.member_ids.includes(caller.id) || !teamMembers.get(r.team_id)?.has(caller.id)) return err("WITHDRAWAL_REQUEST_NOT_FOUND");
+    if (!profile || profile.account_status !== "active") return err("ACCOUNT_NOT_ACTIVE");
+    if (q.status !== "pending") return err("WITHDRAWAL_REQUEST_CLOSED");
+    const decs = decisionsFor(q.id);
+    if (decs.has(caller.id)) return err("WITHDRAWAL_ALREADY_DECIDED");
+    if (Date.parse(q.expires_at) <= Date.now()) return err("WITHDRAWAL_REQUEST_EXPIRED");
+    if (r.status === "withdrawn") return err("ALREADY_WITHDRAWN");
+    if (r.status !== "submitted") return err("REGISTRATION_NOT_AVAILABLE");
+    const t = tournaments.get(r.tournament_id);
+    if (t.status !== "upcoming" || !deadlineOpen(t)) return err("WITHDRAWAL_CLOSED");
+    const decision = body.p_approve ? "approve" : "decline";
+    decs.set(caller.id, { decision, decided_at: new Date().toISOString() });
+    if (!body.p_approve) {
+      q.status = "cancelled"; q.resolved_at = new Date().toISOString();
+      return sendOk("cancelled");
+    }
+    const approvals = [...decs.values()].filter((d) => d.decision === "approve").length;
+    if (approvals < r.member_ids.length) return sendOk("pending");
+    q.status = "completed"; q.resolved_at = new Date().toISOString();
+    r.status = "withdrawn";
+    return sendOk("completed");
+  }
+
+  if (name === "list_my_withdrawal_requests") return sendOk(myWithdrawalRequests(caller.id, profiles));
+  return false;
+}
+
 /**
  * Handles one registration RPC. Returns true when the name is handled here.
  * `ctx` supplies sendJson, profiles (Map id -> profile row) and the caller.
  */
 export function handleRegistrationRpc(name, body, caller, ctx) {
+  if (name === "request_squad_withdrawal" || name === "respond_to_withdrawal_request" || name === "list_my_withdrawal_requests") {
+    return handleWithdrawalRpc(name, body, caller, ctx);
+  }
   const { res, sendJson, profiles } = ctx;
   const profile = profiles.get(caller.id);
   const eligible = () => {
@@ -231,6 +373,7 @@ export function handleRegistrationRpc(name, body, caller, ctx) {
     registrations.set(id, {
       id, tournament_id: t.id, format: "squad", status: "submitted", player_id: null, team_id: team.id,
       created_at: new Date().toISOString(), roster: rosterOf(team.id, profiles),
+      member_ids: [...teamMembers.get(team.id)],
     });
     return sendOk(id);
   }
