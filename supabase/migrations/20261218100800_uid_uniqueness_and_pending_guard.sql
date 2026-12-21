@@ -24,7 +24,7 @@ create unique index if not exists profiles_free_fire_uid_unique
   on public.profiles (free_fire_uid)
   where free_fire_uid is not null;
 
--- B2. At most one pending request per requested UID. Format is already enforced by
+-- B2. At most one pending request per requested UID (across players). Format is already enforced by
 --     uid_change_requests_requested_format (^[0-9]{8,12}$), so no further normalisation is needed.
 create unique index if not exists uid_change_requests_one_pending_per_uid
   on public.uid_change_requests (requested_uid)
