@@ -2,6 +2,9 @@
 
 Status: built on branch `arena/2848953b-tech-gaming`, PR #3 open. **Not merged, not deployed.**
 
+Production `zmoahefcqjbfjtjlhggc` has the Milestone 5 database objects applied (verified 2026-12-21, see "Production"),
+but the website code is **not deployed to production** yet; the owner chose to keep PR #3 open.
+
 Staging `emmtcryfxdoqrtdksmwy` has every Milestone 5 migration in this repo applied except `20261221121200`, which is
 pending approval. The migration history and the repo file names now match (see "Migration set"). Staging was checked read-only: the definitions of the admin
 objects match the md5 values that the repo-built objects produce.
@@ -52,18 +55,32 @@ line breaks are quoted. A UTF-8 BOM is written for Excel. **Excel (.xlsx) export
 
 ## Migration set
 
-| Repo file | Staging history version | Status |
-| --- | --- | --- |
-| `20261221113523_milestone_5_admin_audit_foundation.sql` | 20261221113523 | applied |
-| `20261221113611_milestone_5_admin_read_policies.sql` | 20261221113611 | applied |
-| `20261221113658_milestone_5_admin_tournament_write_policies.sql` | 20261221113658 | applied |
-| `20261221113813_milestone_5_admin_registration_search.sql` | 20261221113813 | applied |
-| `20261221113922_milestone_5_tournament_audit_trigger.sql` | 20261221113922 | applied before the repo had the file; content matches staging (md5) |
-| `20261221113933_milestone_5_admin_dashboard_overview.sql` | 20261221113933 | applied before the repo had the file; content matches staging (md5) |
-| `20261221121120_milestone_5_admin_rls_recursion_and_grants.sql` | 20261221121120 | applied (the file was first named 20261221113900; the repo name now matches the staging version. Only comments changed.) |
-| `20261221121200_milestone_5_audit_trigger_function_grants.sql` | not yet recorded | **pending**: revokes EXECUTE on the trigger function. Staging already has no EXECUTE for anon, authenticated or PUBLIC, so this is a no-op there. Record it only with your go-ahead. |
+| Repo file | Staging history version | Production | Status |
+| --- | --- | --- | --- |
+| `20261221113523_milestone_5_admin_audit_foundation.sql` | 20261221113523 | `20261221122558` (combined with read policies, see note) | applied |
+| `20261221113611_milestone_5_admin_read_policies.sql` | 20261221113611 | (in `20261221122558`) | applied |
+| `20261221113658_milestone_5_admin_tournament_write_policies.sql` | 20261221113658 | `20261221122611` | applied |
+| `20261221113813_milestone_5_admin_registration_search.sql` | 20261221113813 | `20261221122618` | applied |
+| `20261221113922_milestone_5_tournament_audit_trigger.sql` | 20261221113922 | `20261221122624` | applied before the repo had the file; content matches staging (md5) |
+| `20261221113933_milestone_5_admin_dashboard_overview.sql` | 20261221113933 | `20261221122651` | applied before the repo had the file; content matches staging (md5) |
+| `20261221121120_milestone_5_admin_rls_recursion_and_grants.sql` | 20261221121120 | `20261221122659` | applied (the file was first named 20261221113900; the repo name now matches the staging version. Only comments changed.) |
+| `20261221121200_milestone_5_audit_trigger_function_grants.sql` | not yet recorded | `20261221122703` | **pending**: revokes EXECUTE on the trigger function. Staging already has no EXECUTE for anon, authenticated or PUBLIC, so this is a no-op there. Record it only with your go-ahead. |
 
-The two staging-only migrations were never re-applied. Their files reproduce the staging definitions, and the
+Production note: production history has `20261221122558` for the foundation file and the read-policy file together
+(the foundation was submitted with the read-policy SQL in one call). The objects match the repo; the history does not
+split them. The two staging-only migrations (`113922`, `113933`) were submitted to production from the repo files.
+Production function bodies were checked by object presence and grants, not by md5 against the repo.
+
+## Production (verified 2026-12-21)
+
+- 7 Milestone 5 history entries (`20261221122558` to `20261221122703`), 0 profiles, 0 tournaments, 0 registrations,
+  0 audit rows before and after.
+- Admin read and write policies, tournament audit trigger, `list_admin_registrations`, `get_admin_dashboard_overview`
+  (authenticated only), `record_admin_audit_event` (anon revoked), `current_user_is_active_admin()` present.
+- `is_admin()` remains SECURITY INVOKER. Trigger function has no client EXECUTE.
+- Live website: Milestone 5 pages are not deployed to production yet.
+
+The two staging-only migrations were never re-applied to staging. Their files reproduce the staging definitions, and the
 DB test checks the md5 values of the repo-built objects against staging.
 
 ## Recursion bug (found by the DB tests, fixed in 20261221121120)
@@ -86,14 +103,14 @@ Those writes are refused by design on staging too. `tests/db/milestone-5-admin.t
 - DB: `npm run test:db` against local PostgreSQL 17.6, 327/327 pass. Milestone 5 file
   `tests/db/milestone-5-admin.test.ts`: 27/27, including the md5 comparison with staging and the trigger-function grant check.
 - Lint: 0 errors, 3 pre-existing warnings. Typecheck passes.
-- MOCK e2e (run before this change; no app code changed since): `npx playwright test` 139 passed, 2 skipped
-  (existing mobile-only skips). The admin spec `tests/e2e/admin-dashboard.spec.ts` is MOCK-only: 21/21 across
+- MOCK e2e (re-run 2026-12-21 on the pushed commit `2360536`): `npx playwright test` 139 passed, 2 skipped (existing
+  skips), exit 0. The admin spec `tests/e2e/admin-dashboard.spec.ts` is MOCK-only: 21/21 across
   mobile-390, tablet-820 and desktop-1440. MOCK means the in-memory server in `tests/e2e/mock-admin.mjs` and
   `mock-registration.mjs`, not the database.
 - Screenshots: `docs/screenshots/m5-admin/`.
 
 Browser: Playwright's own Chromium could not be downloaded in the sandbox, so the tests ran on a Chromium build
-from the `@sparticuz/chromium` npm package.
+from the `@sparticuz/chromium` npm package, with its bundled NSS libraries (`al2023.tar.br`) on `LD_LIBRARY_PATH`.
 
 ## Not done / follow-ups
 
