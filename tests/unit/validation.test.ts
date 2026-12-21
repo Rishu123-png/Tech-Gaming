@@ -114,7 +114,7 @@ describe("date of birth and age rules", () => {
   it("keeps the TypeScript thresholds in step with the database rules", () => {
     assert.equal(MIN_AGE_YEARS, 13);
     assert.equal(GUARDIAN_CONSENT_AGE, 18);
-    const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261218100100_functions_and_triggers.sql"), "utf8");
+    const migration = readFileSync(join(process.cwd(), "supabase/migrations/20261221100823_functions_and_triggers.sql"), "utf8");
     assert.match(migration, /if v_age < 13 then/);
     assert.match(migration, /if v_age < 18 and not v_guardian then/);
   });
@@ -150,7 +150,7 @@ describe("sign-up and legal acceptance", () => {
   });
 
   it("the draft legal placeholder is labelled DRAFT and is not current in the seed", () => {
-    const seed = readFileSync(join(process.cwd(), "supabase/migrations/20261218100300_legal_draft_versions.sql"), "utf8");
+    const seed = readFileSync(join(process.cwd(), "supabase/migrations/20261221100847_legal_draft_versions.sql"), "utf8");
     assert.match(seed, /DRAFT/);
     assert.match(seed, /'draft', false, null/);
   });
@@ -183,6 +183,46 @@ describe("error messages", () => {
     assert.match(messageForDbError("PENDING_REQUEST_EXISTS"), /waiting for review/);
     assert.match(messageForDbError('duplicate key value violates unique constraint "profiles_public_id_key"'), /could not save/i);
     assert.doesNotMatch(messageForDbError('permission denied for table profiles'), /permission denied/);
+  });
+
+  it("maps each UID error code to its own player-facing text", () => {
+    assert.equal(
+      messageForDbError("UID_IN_USE"),
+      "That Free Fire UID cannot be used on this account. Check the number, or contact TECH GAMER support if you think it is yours.",
+    );
+    assert.equal(
+      messageForDbError("UID_REQUEST_PENDING"),
+      "This Free Fire UID cannot be requested right now. Check the number, or contact TECH GAMER support if you think it is yours.",
+    );
+    assert.equal(messageForDbError("PENDING_REQUEST_EXISTS"), "You already have a UID change waiting for review.");
+  });
+
+  it("matches the exact code: UID_REQUEST_PENDING is not mistaken for PENDING_REQUEST_EXISTS", () => {
+    assert.notEqual(messageForDbError("UID_REQUEST_PENDING"), messageForDbError("PENDING_REQUEST_EXISTS"));
+    assert.notEqual(messageForDbError("UID_IN_USE"), messageForDbError("UID_ALREADY_SET"));
+  });
+
+  it("UID messages do not reveal another player, account, UID digits or internal names", () => {
+    for (const code of ["UID_IN_USE", "UID_REQUEST_PENDING", "PENDING_REQUEST_EXISTS"]) {
+      const text = messageForDbError(code);
+      assert.doesNotMatch(text, /\d/, `${code} must not echo digits`);
+      assert.doesNotMatch(text, /another (player|account|user)|owner|user_id|profiles?_|constraint|uid_change_requests|\bTG-/i, code);
+    }
+  });
+
+  it("falls back to a generic message for unknown or raw database errors, without leaking the raw text", () => {
+    const generic = "We could not save your changes. Please try again.";
+    const raw = [
+      'duplicate key value violates unique constraint "profiles_free_fire_uid_unique"',
+      'duplicate key value violates unique constraint "uid_change_requests_one_pending_per_uid"',
+      "some unexpected failure in function request_free_fire_uid_change",
+      "",
+    ];
+    for (const message of raw) {
+      assert.equal(messageForDbError(message), generic, message);
+    }
+    assert.equal(messageForDbError(undefined), generic);
+    assert.equal(messageForDbError(null), generic);
   });
 
   it("maps auth errors without confirming whether an account exists", () => {

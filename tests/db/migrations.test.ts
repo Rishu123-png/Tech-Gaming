@@ -125,8 +125,8 @@ describe("migrations", () => {
 
   it("applies the publication-gate and RLS auto-enable hardening migrations in order", () => {
     const names = migrationFiles().map((f) => f.split("/").pop());
-    assert.ok(names.includes("20261218100400_publish_gated_legal_versions.sql"));
-    assert.ok(names.includes("20261218100500_harden_rls_auto_enable.sql"));
+    assert.ok(names.includes("20261221100858_publish_gated_legal_versions.sql"));
+    assert.ok(names.includes("20261221100906_harden_rls_auto_enable.sql"));
     assert.deepEqual(names, [...names].sort(), "migrations must run in filename order");
   });
 

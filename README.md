@@ -52,6 +52,8 @@ public/images/          Original hero artwork (no third-party Free Fire artwork)
 
 ## Scripts
 
+Requires Node.js 22.3.0 or newer (the unit tests use `node:test` module mocks). `.nvmrc` pins the tested version (22.22.3).
+
 ```bash
 npm install
 npm run dev         # http://localhost:3000

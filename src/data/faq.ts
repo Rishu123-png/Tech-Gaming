@@ -33,7 +33,7 @@ export const faqItems: FaqItem[] = [
     id: "leaderboard",
     question: "How does the leaderboard work?",
     answer:
-      "Points earned across your matches build your rank. Solo and Squad have separate leaderboards. Detailed scoring tables will be published with each tournament. The standings shown on this site are demonstration data.",
+      "Points earned across your matches build your rank. Solo and Squad have separate leaderboards. Detailed scoring tables will be published with each tournament. Standings appear once organisers publish match results.",
   },
   {
     id: "dates",
@@ -45,7 +45,7 @@ export const faqItems: FaqItem[] = [
     id: "results",
     question: "Where can I see past results?",
     answer:
-      "Completed tournaments will link to their results and history once the results module is available. Current completed events are demonstration listings.",
+      "Completed tournaments will link to their results and history once the results module is available. No completed events have been published yet.",
   },
   {
     id: "affiliation",

@@ -12,7 +12,7 @@ export function SiteFooter() {
       <Container className="py-14 sm:py-16">
         <div className="grid grid-cols-1 gap-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div className="max-w-sm">
-            <Logo />
+            <Logo markId="tg-mark-footer" />
             <p className="mt-5 text-base leading-relaxed text-mist">
               TECH GAMER is a Free Fire tournament and esports platform for Solo and Squad competition. Free entry,
               fair play and a leaderboard that rewards consistency.
@@ -30,7 +30,7 @@ export function SiteFooter() {
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      className="inline-flex min-h-10 items-center text-base text-mist transition-colors hover:text-paper"
+                      className="inline-flex min-h-11 items-center text-base text-mist transition-colors hover:text-paper"
                     >
                       {item.label}
                     </Link>

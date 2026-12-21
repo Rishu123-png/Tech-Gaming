@@ -2,10 +2,27 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Container } from "@/components/ui/Container";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { LeaderboardTable } from "@/components/leaderboard/LeaderboardTable";
-import { demoLeaderboard } from "@/data/demo";
+import { listPublicTournaments } from "@/lib/registration/queries";
+import { getPublicStandings } from "@/lib/leaderboard/queries";
+import type { LeaderboardEntry } from "@/lib/leaderboard/types";
 
-export function LeaderboardPreview() {
+/**
+ * Top solo standings of the most recent public tournament (latest start date). Real data only; empty until results exist.
+ * listPublicTournaments orders by start date ascending, so the most recent tournament is the last one.
+ */
+export async function LeaderboardPreview() {
+  const list = await listPublicTournaments();
+  const latest = list.ok ? list.data[list.data.length - 1] : undefined;
+  let entries: LeaderboardEntry[] = [];
+  let failed = !list.ok;
+  if (latest) {
+    const standings = await getPublicStandings(latest.id, "solo");
+    if (standings.ok) entries = standings.entries.slice(0, 6);
+    else failed = true;
+  }
+
   return (
     <section id="leaderboard" className="scroll-mt-20 border-b border-line py-16 sm:py-24">
       <Container>
@@ -14,11 +31,8 @@ export function LeaderboardPreview() {
             <SectionHeader
               eyebrow="Leaderboard preview"
               title="Every point counts"
-              description="Standings update automatically after each match. Rank is built from points earned across all your matches."
+              description="Rank is built from points earned in completed matches, with wins and kills as tiebreakers."
             />
-            <p className="mt-6 max-w-md text-sm leading-relaxed text-muted">
-              Sample rows below are demonstration data for layout review. They do not represent real players.
-            </p>
             <Link
               href="/leaderboard"
               className="group mt-8 inline-flex min-h-12 items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-blue transition-colors hover:text-paper"
@@ -27,7 +41,20 @@ export function LeaderboardPreview() {
               <ArrowRight aria-hidden className="size-5 transition-transform duration-200 group-hover:translate-x-1" />
             </Link>
           </div>
-          <LeaderboardTable entries={demoLeaderboard} caption="Solo standings" />
+          {failed ? (
+            <div role="alert" className="rounded-lg border border-line bg-panel p-6">
+              <p className="font-display text-lg font-bold uppercase tracking-wide">Standings could not be loaded</p>
+              <p className="mt-2 text-sm leading-relaxed text-mist">Refresh the page to try again.</p>
+            </div>
+          ) : !latest ? (
+            <EmptyState
+              title="No tournaments yet"
+              description="Standings appear once a tournament has completed matches."
+              className="rounded-lg border border-dashed border-line-strong"
+            />
+          ) : (
+            <LeaderboardTable entries={entries} caption="Solo standings" />
+          )}
         </div>
       </Container>
     </section>
