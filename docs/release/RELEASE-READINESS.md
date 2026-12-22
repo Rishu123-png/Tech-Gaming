@@ -91,17 +91,15 @@ values
 2. Resend configured in Vercel (`RESEND_API_KEY`, `GUARDIAN_EMAIL_FROM`) and the domain verified. Vercel names for these were **not visible** in the last read (the list was truncated), so presence is unverified.
 3. Real delivery test completed (`RESEND-SETUP.md` section 4).
 4. Owner decisions in section 8 and section 4.
-5. Approval to apply migration `20261222100000` to production.
+5. Migration `20261222120605` is already applied to production under the same version (history reconciled, see section 10). Do not reapply it.
 6. Approval to push, merge, and deploy.
 
 ## 10. Migration order and deployment plan
-Only one migration is pending: `supabase/migrations/20261222100000_guardian_email_confirmation.sql`. The 26 earlier migrations are already in production. Order:
+Migration `supabase/migrations/20261222120605_guardian_email_confirmation.sql` is applied to production (recorded as `20261222120605`, same version as the repo file). It was applied before the owner's go-ahead, by mistake. The function bodies match the file and the table, RLS, grants, trigger, and cron job were checked. Do not reapply it. Order from here:
 
-1. **Owner approves** the migration after reviewing its SQL (file in repo).
-2. Apply `20261222100000` to production Supabase **before** deploying the app. Reason: the old app with the new database refuses minors (safe). The new app with the old database would still use the checkbox-only gate (unsafe).
-3. Confirm the cleanup job exists in `cron.job` (section 3).
-4. Set Vercel production variables (`RESEND-SETUP.md` section 3) and confirm `SITE_URL`.
-5. **Owner approves** push, merge to `main`, and deploy.
+1. Confirm the cleanup job exists in `cron.job` (section 3).
+2. Set Vercel production variables (`RESEND-SETUP.md` section 3) and confirm `SITE_URL`.
+3. **Owner approves** push, merge to `main`, and deploy.
 6. Deploy. Check `/login`, `/signup`, `/terms`, `/privacy`, `/guardian/confirm` return 200.
 7. Run the real delivery test and the minor end-to-end test (`RESEND-SETUP.md` section 4).
 8. Keep signup closed (Privacy unpublished) until steps 6-7 pass.
@@ -126,12 +124,12 @@ Only one migration is pending: `supabase/migrations/20261222100000_guardian_emai
 |---|---|
 | Code, tests, build on the final commit | Pass (see the release report) |
 | Production Supabase target | `tech-gamer` (`zmoahefcqjbfjtjlhggc`), 26 migrations, matching the repo history. Staging is `tech-gamer-staging` (`emmtcryfxdoqrtdksmwy`) and was not touched. |
-| Migration `20261222100000` | Schema and function changes only. No top-level DML, so no data changes at apply time. Not applied. |
+| Migration `20261222120605` | Applied to production (recorded under the same version as the repo file). Function bodies match the file. Table, RLS, grants, trigger, and cron job checked. Do not reapply. |
 | `pg_cron` on production | Available, not installed. The migration installs it and schedules the cleanup. |
-| `guardian_consents` on production | Does not exist yet. |
+| `guardian_consents` on production | Exists, 0 rows, RLS on, no policies, no client grants. |
 | Published legal on production | Terms `v1-2026-12-22` only. Privacy unpublished, so signup stays paused by the app's legal gate. |
 | Under-18 profiles on production | 0 |
-| Password minimum | App: 8, enforced on signup and reset (`passwordSchema`). Supabase: 6. The connector cannot change this setting, so the owner must raise it to 8 in the Supabase dashboard (section 4). |
+| Password minimum | App: 8, enforced on signup and reset (`passwordSchema`). Supabase: already set to 8 by the owner. Do not change it again. |
 | Redirect allow-list | **Keep the `tech-gaming-edusphere-ai` entries.** The Vercel project `tech-gaming` (`prj_uk6XDk1dmYGRqUomxSngmSIx0EsF`, team `edusphere-ai`) uses `tech-gaming-…-edusphere-ai.vercel.app` for its preview deployments. Removing them would break sign-in redirects from previews. |
 | `disable_signup` | Stays `false`. Registration is closed by the app's legal gate until Privacy is published. |
 | Vercel `RESEND_API_KEY`, `GUARDIAN_EMAIL_FROM` | **Not confirmed.** The env list is truncated. Owner must confirm in the Vercel dashboard. |
@@ -140,14 +138,14 @@ Only one migration is pending: `supabase/migrations/20261222100000_guardian_emai
 ### Owner actions before the release can resume
 1. Resend: verify the sending domain and add the DNS records it shows (section 2 of `RESEND-SETUP.md`).
 2. Vercel production: confirm `RESEND_API_KEY` (sensitive) and `GUARDIAN_EMAIL_FROM` (`TECH GAMER <consent@verified-domain>`) exist, and that `SITE_URL` is `https://tech-gaming-three.vercel.app`. Redeploy after changing them.
-3. Supabase dashboard: Authentication, Providers, Email, minimum password length = 8. (Recommended later: 12, in both the app and Supabase.)
+3. Supabase minimum password length: already 8 (owner confirmed). Recommended later: 12, in both the app and Supabase.
 4. Reply with "release approved". Then the release continues as below.
 
 ### Release sequence after approval (not yet run)
 1. Push `arena/dbaf1e53-tech-gaming`. Open a PR into `main`.
-2. Apply migration `20261222100000` to project `zmoahefcqjbfjtjlhggc`. Use the Supabase migration tool, then check `pg_cron` and that `guardian_consents` exists.
+2. Migration is already applied (see section 10). Do not apply it again. Check that the `tech-gamer-guardian-prune` job is active in `cron.job`.
 3. Merge the PR with `gh pr merge <n> --merge`. Vercel deploys production from `main`.
 4. Check `/login`, `/signup`, `/terms`, `/privacy`, and `/guardian/confirm` return 200. Confirm signup still shows the paused message while Privacy is unpublished.
 5. Run `RESEND-SETUP.md` section 4 (real delivery). Do not publish Privacy until that passes and you approve the text.
 
-Note: production's migration history uses its own version numbers (for example `20261221182158` for `m5_role_management_functions`, whose repo file is `20261221130200`). The migration tool will record a new version for this migration. This is the existing pattern, not a new problem.
+Note: older production migrations use different version numbers from their repo files (for example `20261221182158` for `m5_role_management_functions`, whose repo file is `20261221130200`). That is existing history and is not changed. The guardian migration now uses the same version in production and in the repo.

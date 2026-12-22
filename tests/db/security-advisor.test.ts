@@ -109,7 +109,7 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
       "revoke_squad_registration_consent(uuid,uuid)",
       "set_my_free_fire_uid(text)",
       "withdraw_registration(uuid)",
-      // Guardian email confirmation (20261222100000): the emailed link is confirmed by a signed-out guardian.
+      // Guardian email confirmation (20261222120605): the emailed link is confirmed by a signed-out guardian.
       "confirm_guardian_consent(text)",
       // Signed-in applicants: read their own guardian status, and request a guardian for an existing (e.g. Google) applicant.
       "my_guardian_consent_status()",
@@ -129,7 +129,7 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
           and has_function_privilege('anon', p.oid, 'execute')`,
     );
     // Two anonymous definer functions are allowed: the public standings read, and the guardian link
-    // confirmation, which takes a single-use token and nothing else (see 20261222100000).
+    // confirmation, which takes a single-use token and nothing else (see 20261222120605).
     assert.deepEqual(rows.map((r) => r.sig).sort(), ["confirm_guardian_consent(text)", "get_public_standings(uuid,text)"]);
   });
 

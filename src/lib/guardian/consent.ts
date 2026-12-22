@@ -12,7 +12,7 @@ import { createHash, randomBytes } from "node:crypto";
  * - If either variable is missing, no email is sent and sign-up for under-18 applicants is refused.
  */
 
-/** Link lifetime. Matches the 7-day interval in apply/handle_new_user (20261222100000). */
+/** Link lifetime. Matches the 7-day interval in apply/handle_new_user (20261222120605). */
 export const GUARDIAN_LINK_DAYS = 7;
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";

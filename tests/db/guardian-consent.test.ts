@@ -5,7 +5,7 @@ import { asRole, confirmGuardianAsAnon, createAuthUser, freshDatabase, guardianT
 import { expectFail } from "./milestone-4-helpers";
 
 /**
- * Guardian email confirmation for applicants aged 13-17 (migration 20261222100000).
+ * Guardian email confirmation for applicants aged 13-17 (migration 20261222120605).
  * Local PostgreSQL only. Calls run as the real signed-out (anon) and signed-in (authenticated) roles.
  * These results do not describe hosted Supabase.
  */
