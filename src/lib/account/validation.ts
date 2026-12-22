@@ -125,18 +125,36 @@ export const signUpSchema = z
     accept_terms: checkbox("Accept the Terms & Conditions to continue."),
     acknowledge_privacy: checkbox("Acknowledge the Privacy Policy to continue."),
     guardian_consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
+    // Required for applicants under 18. We email this address; the account stays incomplete until it confirms.
+    guardian_email: z.preprocess((v) => text(v).trim().toLowerCase(), z.string()),
   })
   .superRefine((v, ctx) => {
     if (v.password !== v.confirm_password) {
       ctx.addIssue({ code: "custom", path: ["confirm_password"], message: "Passwords do not match." });
     }
     const dob = checkDateOfBirth(v.date_of_birth);
-    if (dob.ok && dob.age < GUARDIAN_CONSENT_AGE && !v.guardian_consent) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["guardian_consent"],
-        message: `Players under ${GUARDIAN_CONSENT_AGE} need a parent or guardian to agree before they can register.`,
-      });
+    if (dob.ok && dob.age < GUARDIAN_CONSENT_AGE) {
+      if (!v.guardian_consent) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["guardian_consent"],
+          message: `Players under ${GUARDIAN_CONSENT_AGE} need a parent or guardian to agree before they can register.`,
+        });
+      }
+      const guardian = emailSchema.safeParse(v.guardian_email);
+      if (!guardian.success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["guardian_email"],
+          message: "Enter your parent or guardian's email address. We will ask them to confirm.",
+        });
+      } else if (guardian.data === v.email) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["guardian_email"],
+          message: "Use your parent or guardian's own email address, not your own.",
+        });
+      }
     }
   });
 
@@ -162,6 +180,8 @@ export const onboardingSchema = z
     accept_terms: checkbox("Accept the Terms & Conditions to continue."),
     acknowledge_privacy: checkbox("Acknowledge the Privacy Policy to continue."),
     guardian_consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
+    // Needed only if the applicant is under 18 and has no guardian request yet. The action decides that.
+    guardian_email: z.preprocess((v) => text(v).trim().toLowerCase(), z.string()),
   })
   .superRefine((v, ctx) => {
     const dob = checkDateOfBirth(v.date_of_birth);
@@ -171,6 +191,9 @@ export const onboardingSchema = z
         path: ["guardian_consent"],
         message: `Players under ${GUARDIAN_CONSENT_AGE} need a parent or guardian to agree before they can register.`,
       });
+    }
+    if (v.guardian_email !== "" && !emailSchema.safeParse(v.guardian_email).success) {
+      ctx.addIssue({ code: "custom", path: ["guardian_email"], message: "Enter a valid email address for your parent or guardian." });
     }
   });
 

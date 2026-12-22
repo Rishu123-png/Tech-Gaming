@@ -156,6 +156,15 @@ export function SignUpForm() {
             hint="Used only to check eligibility. Never shown publicly."
             required
           />
+          <TextField
+            name="guardian_email"
+            label={`Parent or guardian email (required if you are under ${GUARDIAN_CONSENT_AGE})`}
+            type="email"
+            autoComplete="off"
+            defaultValue={values.guardian_email}
+            error={errors.guardian_email}
+            hint="If you are under 18, we email this person a link to confirm. Your account cannot be completed until they do."
+          />
 
           <div className="flex flex-col gap-4 rounded-md border border-line bg-ink/60 p-4">
             <CheckField name="accept_terms" error={errors.accept_terms} defaultChecked={values.accept_terms === "on"}>
@@ -292,6 +301,15 @@ export function OnboardingForm({ suggestedName }: { suggestedName: string }) {
             error={errors.date_of_birth}
             hint="Used only to check eligibility. Never shown publicly."
             required
+          />
+          <TextField
+            name="guardian_email"
+            label={`Parent or guardian email (required if you are under ${GUARDIAN_CONSENT_AGE} and have not already sent a request)`}
+            type="email"
+            autoComplete="off"
+            defaultValue={values.guardian_email}
+            error={errors.guardian_email}
+            hint="If you are under 18, we email this person a link to confirm. You cannot finish until they do."
           />
           <div className="flex flex-col gap-4 rounded-md border border-line bg-ink/60 p-4">
             <CheckField name="accept_terms" error={errors.accept_terms} defaultChecked={values.accept_terms === "on"}>

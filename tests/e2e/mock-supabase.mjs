@@ -14,7 +14,7 @@
 import { createServer } from "node:http";
 import { handleAdminRpc, handleAdminTable, resetAdminMock } from "./mock-admin.mjs";
 import { handleOrganiserRpc, handleOrganiserTable, organisers, registerOrganiser, resetOrganiserMock, seedOwnedTournament } from "./mock-organiser.mjs";
-import { randomUUID, randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
 import {
   expireWithdrawalRequests,
   getPublicStandingsMock,
@@ -33,6 +33,11 @@ const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54321);
 /** @type {Map<string, any>} */ const profiles = new Map(); // id -> profile row
 /** @type {Map<string, any[]>} */ const uidRequests = new Map(); // user id -> rows
 /** @type {Map<string, any[]>} */ const acceptances = new Map();
+/** Guardian requests (mirror of guardian_consents): profile id -> { token_hash, confirmed }. */
+/** @type {Map<string, { token_hash: string, confirmed: boolean, guardian_email: string, send_count: number, last_sent_at: number, created_at: number }>} */ const guardianRequests = new Map();
+const GUARDIAN_RESEND_COOLDOWN_MS = 10 * 60 * 1000;
+const GUARDIAN_MAX_SENDS = 5;
+const GUARDIAN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 /** @type {Map<string, any[]>} */ const mailbox = new Map(); // email -> [{type, token_hash}]
 /** @type {Map<string, string>} */ const tokens = new Map(); // access token -> user id
 
@@ -132,7 +137,7 @@ const server = createServer(async (req, res) => {
     return sendJson(res, 200, mailbox.get(url.searchParams.get("email") ?? "") ?? []);
   }
   if (p === "/__reset" && req.method === "POST") {
-    users.clear(); profiles.clear(); uidRequests.clear(); acceptances.clear(); mailbox.clear(); tokens.clear();
+    users.clear(); profiles.clear(); uidRequests.clear(); acceptances.clear(); mailbox.clear(); tokens.clear(); guardianRequests.clear();
     legalPublished = false;
     failNextRpc = null;
     resetRegistrations();
@@ -156,8 +161,12 @@ const server = createServer(async (req, res) => {
       id, public_id: publicId, role: body.role ?? "player", account_status: body.account_status ?? "active",
       player_name: body.player_name ?? "Eligible Player", free_fire_ign: body.free_fire_ign ?? `Ign${publicId.slice(-4)}`,
       free_fire_uid: body.free_fire_uid ?? "1234567890", instagram_username: body.instagram_username ?? "eligible.ig", kick_username: null,
-      date_of_birth: "1999-04-12", onboarding_completed_at: body.onboarded === false ? null : created, created_at: created,
+      date_of_birth: body.date_of_birth ?? "1999-04-12", onboarding_completed_at: body.onboarded === false ? null : created, created_at: created,
     });
+    // TEST-ONLY: an under-18 applicant with a pending guardian request (what the real signup leaves behind).
+    if (body.date_of_birth && body.guardian_email) {
+      guardianRequests.set(id, { token_hash: String(body.guardian_token_hash ?? "h".repeat(64)), confirmed: Boolean(body.guardian_confirmed), guardian_email: String(body.guardian_email).toLowerCase(), send_count: Number(body.guardian_send_count ?? 1), last_sent_at: Date.now() - (Number(body.guardian_last_sent_minutes_ago ?? 0) * 60000), created_at: Date.now() });
+    }
     if (body.role === "organiser" || body.role === "admin") {
       registerOrganiser({ profileId: id, displayName: body.organiser_name ?? body.player_name ?? "Organiser", profiles });
     }
@@ -195,6 +204,10 @@ const server = createServer(async (req, res) => {
     users.set(id, user);
     profiles.set(id, { id, public_id: pid(), role: "player", account_status: "active", player_name: null, free_fire_ign: null, free_fire_uid: null, instagram_username: null, kick_username: null, onboarding_completed_at: null, created_at: user.created_at });
     queueMail(user.email, "magiclink", id);
+    // TEST-ONLY: a Google-style account whose onboarding date of birth is under 18 and whose guardian request exists.
+    if (body.guardian_email) {
+      guardianRequests.set(id, { token_hash: "h".repeat(64), confirmed: Boolean(body.guardian_confirmed), guardian_email: String(body.guardian_email).toLowerCase(), send_count: 1, last_sent_at: Date.now(), created_at: Date.now() });
+    }
     return sendJson(res, 200, { id, token_hash: mailbox.get(user.email).at(-1).token_hash });
   }
 
@@ -216,14 +229,19 @@ const server = createServer(async (req, res) => {
       }
       const age = ageYears(meta.tg_date_of_birth);
       if (age < 13) { users.delete(id); return authError(res, 400, "unexpected_failure", "Database error saving new user: AGE_NOT_ELIGIBLE"); }
-      if (age < 18 && !meta.tg_guardian_consent) { users.delete(id); return authError(res, 400, "unexpected_failure", "Database error saving new user: GUARDIAN_CONSENT_REQUIRED"); }
+      if (age >= 13 && age < 18) {
+        // Under 18: a guardian email and token hash are required; onboarding waits for the guardian's confirmation.
+        if (!meta.tg_guardian_email || !meta.tg_guardian_token_hash) { users.delete(id); return authError(res, 400, "unexpected_failure", "Database error saving new user: GUARDIAN_CONSENT_REQUIRED"); }
+        guardianRequests.set(id, { token_hash: meta.tg_guardian_token_hash, confirmed: false, guardian_email: String(meta.tg_guardian_email).toLowerCase(), send_count: 1, last_sent_at: Date.now(), created_at: Date.now() });
+      }
     }
+    const pendingGuardian = guardianRequests.has(id) && !guardianRequests.get(id).confirmed;
     profiles.set(id, {
       id, public_id: pid(), role: "player", account_status: "active",
-      player_name: meta.tg_terms_version ? meta.tg_player_name : null,
+      player_name: meta.tg_terms_version && !pendingGuardian ? meta.tg_player_name : null,
       free_fire_ign: null, free_fire_uid: null, instagram_username: null, kick_username: null,
-      date_of_birth: meta.tg_terms_version ? meta.tg_date_of_birth : null,
-      onboarding_completed_at: meta.tg_terms_version ? new Date().toISOString() : null,
+      date_of_birth: meta.tg_terms_version && !pendingGuardian ? meta.tg_date_of_birth : null,
+      onboarding_completed_at: meta.tg_terms_version && !pendingGuardian ? new Date().toISOString() : null,
       created_at: user.created_at,
     });
     if (meta.tg_terms_version) {
@@ -312,6 +330,14 @@ const server = createServer(async (req, res) => {
         }
         return sendJson(res, 200, getPublicStandingsMock(body));
       }
+      // The guardian link is confirmed by a signed-out guardian (anon), like the real RPC.
+      if (table === "rpc/confirm_guardian_consent") {
+        const hash = createHash("sha256").update(String(body.p_token ?? ""), "utf8").digest("hex");
+        const entry = [...guardianRequests.values()].find((g) => g.token_hash === hash);
+        if (!entry || entry.confirmed) return sendJson(res, 400, { code: "P0001", message: "GUARDIAN_LINK_INVALID", details: null, hint: null });
+        entry.confirmed = true;
+        return sendJson(res, 200, null);
+      }
       if (!caller) return sendJson(res, 401, { message: "JWT required" });
       return handleRpc(table.slice(4), body, caller, res);
     }
@@ -372,13 +398,49 @@ function handleRpc(name, body, caller, res) {
   if (handleOrganiserRpc(name, body, caller, { res, sendJson, profiles, users })) return;
   if (handleAdminRpc(name, body, caller, { res, sendJson, profiles })) return;
   if (handleRegistrationRpc(name, body, caller, { res, sendJson, profiles, users })) return;
+  if (name === "my_guardian_consent_status") {
+    const g = guardianRequests.get(caller.id);
+    const status = !g ? "none" : g.confirmed ? "confirmed" : Date.now() - g.created_at > GUARDIAN_EXPIRY_MS ? "expired" : "pending";
+    return sendJson(res, 200, status);
+  }
+  if (name === "my_guardian_request_info") {
+    const g = guardianRequests.get(caller.id);
+    if (!g) return sendJson(res, 200, { status: "none" });
+    const status = g.confirmed ? "confirmed" : Date.now() - g.created_at > GUARDIAN_EXPIRY_MS ? "expired" : "pending";
+    const [local, domain] = g.guardian_email.split("@");
+    const masked = `${local.slice(0, 1)}***@${domain}`;
+    return sendJson(res, 200, {
+      status, masked_email: masked, send_count: g.send_count, max_sends: GUARDIAN_MAX_SENDS,
+      resend_available_at: g.send_count >= GUARDIAN_MAX_SENDS ? null : new Date(g.last_sent_at + GUARDIAN_RESEND_COOLDOWN_MS).toISOString(),
+    });
+  }
+  if (name === "request_guardian_consent") {
+    const age = ageYears(body.p_date_of_birth);
+    if (age < 13) return fail("AGE_NOT_ELIGIBLE");
+    if (age >= 18) return fail("GUARDIAN_NOT_REQUIRED");
+    const email = String(body.p_guardian_email ?? "").toLowerCase();
+    if (email === String(users.get(caller.id)?.email ?? "").toLowerCase()) return fail("GUARDIAN_EMAIL_IS_APPLICANT");
+    const g = guardianRequests.get(caller.id);
+    if (g?.confirmed) return fail("GUARDIAN_ALREADY_CONFIRMED");
+    const live = g && Date.now() - g.created_at <= GUARDIAN_EXPIRY_MS;
+    if (live) {
+      if (g.send_count >= GUARDIAN_MAX_SENDS) return fail("GUARDIAN_SEND_LIMIT");
+      if (Date.now() - g.last_sent_at < GUARDIAN_RESEND_COOLDOWN_MS) return fail("GUARDIAN_RESEND_TOO_SOON");
+      // A new link replaces the old one, so the earlier link stops working.
+      Object.assign(g, { token_hash: body.p_token_hash, guardian_email: email, send_count: g.send_count + 1, last_sent_at: Date.now() });
+    } else {
+      guardianRequests.set(caller.id, { token_hash: body.p_token_hash, confirmed: false, guardian_email: email, send_count: 1, last_sent_at: Date.now(), created_at: Date.now() });
+    }
+    return sendJson(res, 200, null);
+  }
   if (name === "complete_my_onboarding") {
     if (row.onboarding_completed_at) return fail("ONBOARDING_ALREADY_COMPLETE");
     if (!legalAccepts(body.p_terms_version)) return fail("TERMS_VERSION_NOT_CURRENT");
     if (!legalAccepts(body.p_privacy_version)) return fail("PRIVACY_VERSION_NOT_CURRENT");
     const age = ageYears(body.p_date_of_birth);
     if (age < 13) return fail("AGE_NOT_ELIGIBLE");
-    if (age < 18 && !body.p_guardian_consent) return fail("GUARDIAN_CONSENT_REQUIRED");
+    // The checkbox is not evidence. Under 18 needs a guardian who confirmed the emailed link.
+    if (age < 18 && !(guardianRequests.get(caller.id)?.confirmed)) return fail("GUARDIAN_CONSENT_NOT_CONFIRMED");
     Object.assign(row, { player_name: body.p_player_name, date_of_birth: body.p_date_of_birth, onboarding_completed_at: new Date().toISOString() });
     acceptances.set(caller.id, [
       { document_type: "terms", document_version: body.p_terms_version, accepted_at: new Date().toISOString() },

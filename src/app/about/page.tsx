@@ -9,14 +9,14 @@ import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "About",
-  description: "About TECH GAMER: a Free Fire tournament and esports platform for Solo and Squad competition.",
+  description: "About TECH GAMER: a Free Fire tournament and esports platform.",
 };
 
 const pillars = [
   {
     icon: Flag,
     title: "Compete fairly",
-    body: "Free entry, published rules and verified player profiles, so every match is decided on the scoreboard.",
+    body: "Published rules and verified player profiles, so every match is decided on the scoreboard.",
   },
   {
     icon: Medal,
@@ -26,7 +26,7 @@ const pillars = [
   {
     icon: Users,
     title: "Build the community",
-    body: "Solo players and squads share one arena, with livestreams, announcements and a home for competitive Free Fire.",
+    body: "Players share one arena, with livestreams, announcements and a home for competitive Free Fire.",
   },
 ];
 
@@ -51,7 +51,7 @@ export default function AboutPage() {
             An arena built for competitive Free Fire
           </h1>
           <p className="animate-fade-up mt-6 max-w-2xl text-lg leading-relaxed text-mist [animation-delay:160ms] sm:text-xl">
-            TECH GAMER is an independent tournament platform for Free Fire players. We run Solo and Squad competition,
+            TECH GAMER is an independent tournament platform for Free Fire players. We run competitions,
             track every result, and give players a rank that means something.
           </p>
           <div className="animate-fade-up mt-10 flex flex-col gap-3 [animation-delay:240ms] sm:flex-row">

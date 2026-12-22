@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { createHash, randomBytes } from "node:crypto";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -137,6 +138,38 @@ export async function publishTestLegalVersions(q: (sql: string, params?: unknown
             ('privacy', $1, 'TEST fixture: Privacy (not legal text)', 'published', true, now())`,
     [TEST_LEGAL_VERSION],
   );
+}
+
+/** A new guardian token: 32 random bytes, base64url (43 characters), as the app generates it. */
+export function newGuardianToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+/** SHA-256 hex of the token, as stored in guardian_consents.token_hash. */
+export function guardianTokenHash(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+/** Signup metadata for an applicant aged 13-17: the guardian's email and the token hash. No checkbox-only path. */
+export function minorMeta(name: string, dob: string, guardian: { email: string; token: string }): Record<string, unknown> {
+  return {
+    ...onboardingMeta(name, dob, false),
+    tg_guardian_email: guardian.email,
+    tg_guardian_token_hash: guardianTokenHash(guardian.token),
+  };
+}
+
+/** Confirms a guardian link as the signed-out (anon) role, and commits it. Used by fixtures. */
+export async function confirmGuardianAsAnon(client: pg.Client, token: string): Promise<void> {
+  await client.query("begin");
+  try {
+    await client.query("set local role anon");
+    await client.query("select public.confirm_guardian_consent($1)", [token]);
+    await client.query("commit");
+  } catch (err) {
+    await client.query("rollback");
+    throw err;
+  }
 }
 
 /** Standard onboarding metadata for a signup, using the current (published, test) legal versions. */

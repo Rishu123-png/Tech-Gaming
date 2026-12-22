@@ -12,8 +12,8 @@ export function LegalPaused({ message }: { message: string }) {
         {message}
       </div>
       <p className="text-[15px] leading-relaxed text-mist">
-        Account creation opens once the reviewed Terms &amp; Conditions and Privacy Policy are published. You can read the current
-        placeholder pages in the meantime.
+        Account creation opens once the reviewed Terms &amp; Conditions and Privacy Policy are published. You can read the Terms and
+        Privacy Policy in the meantime.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Link href="/terms" className={buttonClasses("secondary", "lg", "w-full")}>

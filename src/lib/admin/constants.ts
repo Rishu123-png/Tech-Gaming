@@ -34,6 +34,18 @@ export const RPC_MAX_OFFSET = 1_000_000;
 export const TOURNAMENT_GAME = "free_fire" as const;
 export const TOURNAMENT_ENTRY_FEE_TYPE = "free" as const;
 
+/** Display labels for stored values. Unknown or missing values show "Not recorded", never a guessed label. */
+export const ENTRY_FEE_LABELS: Record<string, string> = { free: "Free" };
+export const GAME_LABELS: Record<string, string> = { free_fire: "Free Fire" };
+
+export function entryFeeLabel(value: string | null | undefined): string {
+  return (value && ENTRY_FEE_LABELS[value]) || "Not recorded";
+}
+
+export function gameLabel(value: string | null | undefined): string {
+  return (value && GAME_LABELS[value]) || "Not recorded";
+}
+
 /** Site timezone. Admin dates are entered and shown in IST, matching the player-facing pages. */
 export const SITE_UTC_OFFSET = "+05:30";
 

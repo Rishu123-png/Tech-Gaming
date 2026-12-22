@@ -109,11 +109,17 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
       "revoke_squad_registration_consent(uuid,uuid)",
       "set_my_free_fire_uid(text)",
       "withdraw_registration(uuid)",
+      // Guardian email confirmation (20261222120605): the emailed link is confirmed by a signed-out guardian.
+      "confirm_guardian_consent(text)",
+      // Signed-in applicants: read their own guardian status, and request a guardian for an existing (e.g. Google) applicant.
+      "my_guardian_consent_status()",
+      "my_guardian_request_info()",
+      "request_guardian_consent(date,text,text)",
     ];
     assert.deepEqual(rows.map((r) => r.sig).sort(), expected.sort());
   });
 
-  it("the only SECURITY DEFINER function in public that anon may execute is the public standings read", async () => {
+  it("the only SECURITY DEFINER functions in public that anon may execute are the public standings read and the guardian link confirmation", async () => {
     // Round 21: get_public_standings is the single anonymous read. It returns only rank, name, matches, wins, kills
     // and points for completed matches. Any other anon-executable definer function fails this pin.
     const { rows } = await client.query<{ sig: string }>(
@@ -122,7 +128,9 @@ describe("catalog: SECURITY DEFINER is kept only where it is required", () => {
         where n.nspname = 'public' and p.prosecdef
           and has_function_privilege('anon', p.oid, 'execute')`,
     );
-    assert.deepEqual(rows.map((r) => r.sig), ["get_public_standings(uuid,text)"]);
+    // Two anonymous definer functions are allowed: the public standings read, and the guardian link
+    // confirmation, which takes a single-use token and nothing else (see 20261222120605).
+    assert.deepEqual(rows.map((r) => r.sig).sort(), ["confirm_guardian_consent(text)", "get_public_standings(uuid,text)"]);
   });
 
   it("trigger functions are not callable through the API by any role, including service_role", async () => {

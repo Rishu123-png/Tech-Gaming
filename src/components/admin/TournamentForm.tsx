@@ -4,7 +4,7 @@ import { AuthForm } from "@/components/auth/AuthForm";
 import { SubmitButton, TextField } from "@/components/auth/fields";
 import { createTournamentAction, updateTournamentAction } from "@/app/actions/admin";
 import { createOrganiserTournamentAction, updateOrganiserTournamentAction } from "@/app/actions/organiser";
-import { TOURNAMENT_ENTRY_FEE_TYPE, TOURNAMENT_FORMATS, TOURNAMENT_STATUSES, TOURNAMENT_STATUS_LABELS } from "@/lib/admin/constants";
+import { entryFeeLabel, TOURNAMENT_ENTRY_FEE_TYPE, TOURNAMENT_FORMATS, TOURNAMENT_STATUSES, TOURNAMENT_STATUS_LABELS } from "@/lib/admin/constants";
 import { tournamentFormSchema } from "@/lib/admin/tournament-schema";
 import { selectClass } from "./AdminUi";
 
@@ -12,6 +12,8 @@ export interface TournamentDefaults {
   title: string;
   slug: string;
   format: "solo" | "squad";
+  /** Stored per tournament. Absent on create, where the value the server writes is shown instead. */
+  entry_fee_type?: string;
   status: (typeof TOURNAMENT_STATUSES)[number];
   starts_at: string;
   ends_at: string;
@@ -121,7 +123,11 @@ export function TournamentForm({
                 error={errors.ends_at}
                 hint="Optional. Must be after the start."
               />
-              <ReadOnlyField label="Entry fee" value="Free" hint={`Only free entry is supported (${TOURNAMENT_ENTRY_FEE_TYPE}).`} />
+              <ReadOnlyField
+                label="Entry fee"
+                value={entryFeeLabel(defaults.entry_fee_type ?? TOURNAMENT_ENTRY_FEE_TYPE)}
+                hint="Stored on this tournament. The database currently accepts only the free setting."
+              />
             </div>
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
               <SubmitButton>{mode === "create" ? "Create tournament" : "Save changes"}</SubmitButton>

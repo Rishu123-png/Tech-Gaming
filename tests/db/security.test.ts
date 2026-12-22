@@ -2,7 +2,7 @@ import { after, before, describe, it } from "node:test";
 import { makeOrganiserFixture } from "./milestone-4-helpers";
 import assert from "node:assert/strict";
 import type pg from "pg";
-import { asRole, createAuthUser, freshDatabase, inRollback, onboardingMeta, publishTestLegalVersions, TEST_LEGAL_VERSION } from "./harness";
+import { asRole, confirmGuardianAsAnon, createAuthUser, freshDatabase, inRollback, minorMeta, newGuardianToken, onboardingMeta, publishTestLegalVersions, TEST_LEGAL_VERSION } from "./harness";
 
 /**
  * Row Level Security and privilege tests.
@@ -33,6 +33,8 @@ async function expectFail(p: Promise<unknown>, pattern: RegExp) {
   });
 }
 
+const DANA_TOKEN = newGuardianToken();
+
 before(async () => {
   client = await freshDatabase();
   const q = (sql: string, params?: unknown[]) => client.query(sql, params);
@@ -42,8 +44,13 @@ before(async () => {
   ids.bob = await createAuthUser(q, { email: "bob@test.invalid", meta: onboardingMeta("Bob Test", "1999-02-10") });
   // Google-style account: no onboarding metadata, so onboarding is incomplete.
   ids.carol = await createAuthUser(q, { email: "carol@test.invalid", meta: { provider: "google" } });
-  // Under 18 with guardian consent.
-  ids.dana = await createAuthUser(q, { email: "dana@test.invalid", meta: onboardingMeta("Dana Test", "2012-03-01", true) });
+  // Under 18: the guardian confirms the emailed link, then the applicant completes onboarding.
+  ids.dana = await createAuthUser(q, {
+    email: "dana@test.invalid",
+    meta: minorMeta("Dana Test", "2012-03-01", { email: "guardian.dana@test.invalid", token: DANA_TOKEN }),
+  });
+  await confirmGuardianAsAnon(client, DANA_TOKEN);
+  await q("select public.apply_onboarding($1, 'Dana Test', '2012-03-01', $2, $2, true)", [ids.dana, TEST_LEGAL_VERSION]);
   ids.unverified = await createAuthUser(q, {
     email: "unverified@test.invalid",
     verified: false,
@@ -391,7 +398,7 @@ describe("terms acceptance and onboarding", () => {
     );
   });
 
-  it("a minor with guardian consent is onboarded and the consent is recorded", async () => {
+  it("a minor whose guardian confirmed the link is onboarded and the confirmation is recorded", async () => {
     const rows = await client.query(
       "select guardian_consent_confirmed from public.terms_acceptances where user_id = $1",
       [ids.dana],
