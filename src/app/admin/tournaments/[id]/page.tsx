@@ -8,6 +8,7 @@ import { DataRow, Panel } from "@/components/dashboard/Panel";
 import { FormatTag, LoadError, PageHeader, TournamentStatusChip } from "@/components/admin/AdminUi";
 import { getAdminTournament, tournamentHasRegistrations } from "@/lib/admin/queries";
 import { isoToIstLocal } from "@/lib/admin/tournament-schema";
+import { entryFeeLabel, gameLabel } from "@/lib/admin/constants";
 
 export const metadata: Metadata = { title: "Tournament" };
 
@@ -61,8 +62,8 @@ export default async function AdminTournamentDetailPage({
       <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
         <Panel id="tournament-facts" title="Details" eyebrow="Read only">
           <dl>
-            <DataRow label="Game" value="Free Fire" />
-            <DataRow label="Entry fee" value="Free" />
+            <DataRow label="Game" value={gameLabel(t.game)} />
+            <DataRow label="Entry fee" value={entryFeeLabel(t.entry_fee_type)} />
             <DataRow label="Format" value={t.format === "squad" ? "Squad" : "Solo"} />
             <DataRow label="Starts" value={formatIst(t.starts_at) ?? "Not set"} />
             <DataRow label="Ends" value={formatIst(t.ends_at) ?? "Not set"} />
@@ -89,6 +90,7 @@ export default async function AdminTournamentDetailPage({
               title: t.title,
               slug: t.slug,
               format: t.format,
+              entry_fee_type: t.entry_fee_type,
               status: t.status,
               starts_at: isoToIstLocal(t.starts_at),
               ends_at: isoToIstLocal(t.ends_at),

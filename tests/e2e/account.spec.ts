@@ -86,6 +86,48 @@ test.describe("sign-up and verification", () => {
     await expect(page).toHaveURL(/\/signup$/);
   });
 
+  test("an applicant under 18 must give a parent or guardian email before sign-up goes ahead", async ({ page }) => {
+    await page.goto("/signup");
+    await page.locator("input[name=player_name]").fill("Young Player");
+    await page.locator("input[name=email]").fill("teen@example.com");
+    await page.locator("input[name=password]").fill(PASSWORD);
+    await page.locator("input[name=confirm_password]").fill(PASSWORD);
+    await page.locator("input[name=date_of_birth]").fill("2012-03-01");
+    await page.locator("input[name=accept_terms]").check();
+    await page.locator("input[name=acknowledge_privacy]").check();
+    await page.locator("input[name=guardian_consent]").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText("Enter your parent or guardian's email address. We will ask them to confirm.")).toBeVisible();
+    await expect(page).toHaveURL(/\/signup$/);
+  });
+
+  test("an under-18 sign-up is refused, and no account is created, while the guardian email is not configured", async ({ page }) => {
+    // The test server has no RESEND_API_KEY / GUARDIAN_EMAIL_FROM, so nothing can be emailed. The applicant must not get an account.
+    await page.goto("/signup");
+    await page.locator("input[name=player_name]").fill("Young Player");
+    await page.locator("input[name=email]").fill("teen2@example.com");
+    await page.locator("input[name=password]").fill(PASSWORD);
+    await page.locator("input[name=confirm_password]").fill(PASSWORD);
+    await page.locator("input[name=date_of_birth]").fill("2012-03-01");
+    await page.locator("input[name=accept_terms]").check();
+    await page.locator("input[name=acknowledge_privacy]").check();
+    await page.locator("input[name=guardian_consent]").check();
+    await page.locator("input[name=guardian_email]").fill("parent.teen2@example.com");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText(/cannot sign up yet, because the guardian confirmation email is not set up/)).toBeVisible();
+    await expect(page).toHaveURL(/\/signup$/);
+  });
+
+  test("the guardian confirmation page explains an incomplete or invalid link, and is not indexed", async ({ page }) => {
+    await page.goto("/guardian/confirm");
+    await expect(page.getByText(/This link is incomplete/)).toBeVisible();
+    await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", /noindex/);
+
+    await page.goto(`/guardian/confirm?token=${"x".repeat(43)}`);
+    await page.getByRole("button", { name: /I confirm I agree on the player's behalf/ }).click();
+    await expect(page.getByText("This link is invalid or has expired. Ask the player to contact TECH GAMER support.")).toBeVisible();
+  });
+
   test("a new player verifies by email, then reaches the dashboard with a permanent Player ID", async ({ page, request }) => {
     const errors = watchErrors(page);
     const email = "new.player@example.com";
@@ -240,6 +282,53 @@ test.describe("onboarding for Google-style accounts", () => {
     await page.getByRole("button", { name: "Complete setup" }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole("heading", { level: 1, name: /Welcome back/ })).toBeVisible();
+  });
+});
+
+test.describe("guardian request for Google-style minors (MOCK)", () => {
+  // Mirrors the database rules in tests/db/guardian-consent.test.ts. The mock does not send email.
+  async function minorOnboarding(page: Page, request: APIRequestContext, email: string, guardianEmail: string, extra: Record<string, unknown> = {}) {
+    await request.post(`${MOCK}/__seed-incomplete`, { data: { email, full_name: "Teen Player", guardian_email: guardianEmail, ...extra } });
+    const minted = await (await request.get(`${MOCK}/__mailbox?email=${encodeURIComponent(email)}`)).json();
+    const token = (minted as Array<{ type: string; token_hash: string }>).filter((m) => m.type === "magiclink").at(-1)?.token_hash;
+    await page.goto(`/auth/callback?token_hash=${token}&type=magiclink&next=/dashboard`);
+    await expect(page).toHaveURL(/\/onboarding$/);
+  }
+
+  test("a Google-style minor sees the waiting message with a masked guardian address, and cannot finish onboarding without confirmation", async ({ page, request }) => {
+    await minorOnboarding(page, request, "google.teen@example.com", "parent.teen@example.com");
+    await page.locator("input[name=player_name]").fill("Teen Player");
+    await page.locator("input[name=date_of_birth]").fill("2012-05-05");
+    await page.locator("input[name=accept_terms]").check();
+    await page.locator("input[name=acknowledge_privacy]").check();
+    await page.locator("input[name=guardian_consent]").check();
+    await page.getByRole("button", { name: "Complete setup" }).click();
+    await expect(page.locator("p").filter({ hasText: /We have emailed p\*\*\*@example\.com/ })).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding$/);
+  });
+
+  test("a minor who gave no guardian address is asked for one and is not sent on", async ({ page, request }) => {
+    await minorOnboarding(page, request, "google.teen2@example.com", "parent.teen2@example.com");
+    await page.locator("input[name=player_name]").fill("Teen Two");
+    await page.locator("input[name=date_of_birth]").fill("2012-05-05");
+    await page.locator("input[name=accept_terms]").check();
+    await page.locator("input[name=acknowledge_privacy]").check();
+    await page.locator("input[name=guardian_consent]").check();
+    await page.getByRole("button", { name: "Complete setup" }).click();
+    // A live request already exists, so the waiting message is shown and no new email is sent without an address.
+    await expect(page.locator("p").filter({ hasText: /We have emailed/ })).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding$/);
+  });
+
+  test("a confirmed guardian lets the minor finish onboarding", async ({ page, request }) => {
+    await minorOnboarding(page, request, "google.ok@example.com", "parent.ok@example.com", { guardian_confirmed: true });
+    await page.locator("input[name=player_name]").fill("Confirmed Teen");
+    await page.locator("input[name=date_of_birth]").fill("2012-05-05");
+    await page.locator("input[name=accept_terms]").check();
+    await page.locator("input[name=acknowledge_privacy]").check();
+    await page.locator("input[name=guardian_consent]").check();
+    await page.getByRole("button", { name: "Complete setup" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 });
 

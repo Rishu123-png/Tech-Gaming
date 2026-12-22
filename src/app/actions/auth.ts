@@ -3,7 +3,9 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SupabaseNotConfiguredError } from "@/lib/supabase/env";
-import { DEFAULT_SIGNED_IN_PATH } from "@/lib/account/policy";
+import { DEFAULT_SIGNED_IN_PATH, GUARDIAN_CONSENT_AGE } from "@/lib/account/policy";
+import { checkDateOfBirth } from "@/lib/account/validation";
+import { guardianMailConfig, guardianTokenHash, newGuardianToken, sendGuardianConsentEmail } from "@/lib/guardian/consent";
 import { getLegalReadiness } from "@/lib/account/legal";
 import type { LegalReadiness } from "@/lib/account/legal-status";
 import {
@@ -32,6 +34,9 @@ function errorState(message: string, values?: Record<string, string>): FormState
 }
 
 const SITE_LINK_UNAVAILABLE = "Sign-in links are temporarily unavailable. Please try again later.";
+const GUARDIAN_MAIL_NOT_CONFIGURED =
+  "Players under 18 cannot sign up yet, because the guardian confirmation email is not set up. Please try again later.";
+const GUARDIAN_MAIL_FAILED = "We could not email your parent or guardian just now. Please try again shortly.";
 
 /**
  * Returns the public origin for auth links, or null when it is not configured.
@@ -84,6 +89,28 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
 
   const origin = await siteOriginOrNull();
   if (!origin) return errorState(SITE_LINK_UNAVAILABLE);
+
+  // Applicants under 18: email the guardian a one-time link BEFORE creating the account. If the email
+  // cannot be sent, no account is created, so nobody holds an unreachable request. Only the token hash
+  // goes to the database.
+  const dob = checkDateOfBirth(input.date_of_birth);
+  const guardianMeta: Record<string, string> = {};
+  if (dob.ok && dob.age < GUARDIAN_CONSENT_AGE) {
+    if (!guardianMailConfig()) return errorState(GUARDIAN_MAIL_NOT_CONFIGURED, keepValues(raw));
+    const token = newGuardianToken();
+    const sent = await sendGuardianConsentEmail(
+      {
+        to: input.guardian_email,
+        applicantName: input.player_name,
+        siteOrigin: origin,
+        confirmUrl: `${origin}/guardian/confirm?token=${encodeURIComponent(token)}`,
+      },
+    );
+    if (!sent.ok) return errorState(GUARDIAN_MAIL_FAILED, keepValues(raw));
+    guardianMeta.tg_guardian_email = input.guardian_email;
+    guardianMeta.tg_guardian_token_hash = guardianTokenHash(token);
+  }
+
   const { data, error } = await supabase.auth.signUp({
     email: input.email,
     password: input.password,
@@ -96,6 +123,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
         tg_terms_version: legal.termsVersion,
         tg_privacy_version: legal.privacyVersion,
         tg_guardian_consent: input.guardian_consent,
+        ...guardianMeta,
       },
     },
   });
@@ -257,6 +285,63 @@ export async function completeOnboardingAction(_prev: FormState, formData: FormD
 
   const legal = await getLegalReadiness();
   if (!legal.ready) return legalNotReadyState(legal);
+
+  const dob = checkDateOfBirth(parsed.data.date_of_birth);
+  if (dob.ok && dob.age < GUARDIAN_CONSENT_AGE) {
+    // Under 18: the database refuses onboarding until a guardian has confirmed the emailed link.
+    const { data: guardianStatus, error: statusError } = await supabase.rpc("my_guardian_consent_status");
+    if (statusError) return errorState(messageForDbError(statusError.message), keepValues(raw));
+
+    if (guardianStatus !== "confirmed") {
+      // No confirmed guardian yet. A live request can be resent or corrected by entering the address again.
+      // Without an address there is nothing to send, so say what is waiting.
+      const guardian = emailSchema.safeParse(parsed.data.guardian_email);
+      if (!guardian.success) {
+        if (guardianStatus === "pending") {
+          const { data: info } = await supabase.rpc("my_guardian_request_info");
+          const masked = (info as { masked_email?: string } | null)?.masked_email;
+          return errorState(
+            masked
+              ? `We have emailed ${masked}. Ask your parent or guardian to open the link. To correct the address or send it again, enter the address below.`
+              : "We have already emailed your parent or guardian. Ask them to open the link.",
+            keepValues(raw),
+          );
+        }
+        return {
+          status: "error",
+          message: "Check the highlighted fields.",
+          fieldErrors: { guardian_email: "Enter your parent or guardian's email address. We will ask them to confirm." },
+          values: keepValues(raw),
+        };
+      }
+      if (!guardianMailConfig()) return errorState(GUARDIAN_MAIL_NOT_CONFIGURED, keepValues(raw));
+      const origin = await siteOriginOrNull();
+      if (!origin) return errorState(SITE_LINK_UNAVAILABLE, keepValues(raw));
+
+      // The database checks the cooldown and send limit FIRST, so a refused request sends no email.
+      const token = newGuardianToken();
+      const { error: requestError } = await supabase.rpc("request_guardian_consent", {
+        p_date_of_birth: parsed.data.date_of_birth,
+        p_guardian_email: guardian.data,
+        p_token_hash: guardianTokenHash(token),
+      });
+      if (requestError) return errorState(messageForDbError(requestError.message), keepValues(raw));
+
+      const sent = await sendGuardianConsentEmail({
+        to: guardian.data,
+        applicantName: parsed.data.player_name,
+        siteOrigin: origin,
+        confirmUrl: `${origin}/guardian/confirm?token=${encodeURIComponent(token)}`,
+      });
+      if (!sent.ok) return errorState(GUARDIAN_MAIL_FAILED, keepValues(raw));
+
+      // Onboarding cannot finish until the guardian confirms, so say so now rather than retrying.
+      return {
+        status: "success",
+        message: "We have emailed your parent or guardian. If you sent an earlier link, only the newest one works. Your account can be finished once they open it and confirm.",
+      };
+    }
+  }
 
   const { error } = await supabase.rpc("complete_my_onboarding", {
     p_player_name: parsed.data.player_name,

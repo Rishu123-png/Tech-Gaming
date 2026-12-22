@@ -39,6 +39,20 @@ export default async function OnboardingPage() {
     );
   }
 
+  // An applicant under 18 who already asked for a guardian is told where that request stands, before the form.
+  let guardianWaiting: string | null = null;
+  if (state.status === "onboarding") {
+    const supabase = await createSupabaseServerClient();
+    const { data: info } = await supabase.rpc("my_guardian_request_info");
+    const req = info as { status?: string; masked_email?: string } | null;
+    if (req?.status === "pending" && req.masked_email) {
+      // Resends are allowed about 10 minutes after the last email. The database enforces that and says so if it is too soon.
+      guardianWaiting =
+        `We have emailed ${req.masked_email}. Ask your parent or guardian to open the link. ` +
+        "To correct the address or send the email again, enter the address below.";
+    }
+  }
+
   let legalPaused: string | null = null;
   if (state.status === "onboarding") {
     const legal = await getLegalReadiness();
@@ -54,7 +68,10 @@ export default async function OnboardingPage() {
       {state.status === "onboarding" && legalPaused ? (
         <LegalPaused message={legalPaused} />
       ) : state.status === "onboarding" ? (
-        <OnboardingForm suggestedName={suggestedName} />
+        <>
+          {guardianWaiting ? <p className="rounded-md border border-line bg-ink/60 p-4 text-[15px] leading-relaxed text-mist">{guardianWaiting}</p> : null}
+          <OnboardingForm suggestedName={suggestedName} />
+        </>
       ) : (
         <p className="text-[15px] text-mist">We could not load your account. Please try again shortly.</p>
       )}

@@ -3,7 +3,7 @@ export const siteConfig = {
   /** Canonical production origin. Metadata only; auth links come from SITE_URL via src/lib/auth/origin.ts. */
   url: "https://tech-gaming-three.vercel.app",
   description:
-    "TECH GAMER is a Free Fire tournament and esports platform. Compete in Solo and Squad tournaments, track your performance and climb the leaderboard.",
+    "TECH GAMER is a Free Fire tournament and esports platform. Compete in tournaments, track your performance and climb the leaderboard.",
   tagline: "Your arena. Your competition. Your journey.",
   /** Official community channels. */
   social: {

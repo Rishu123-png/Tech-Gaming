@@ -3,7 +3,7 @@ import { ArrowRight, Check, Radio, UserPlus } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
 
-const proof = ["Solo & Squad formats", "Free entry at launch", "Squad leaders register four players"];
+const proof = ["Published rules", "Verified player profiles", "Points-based leaderboard"];
 
 export function Hero() {
   return (

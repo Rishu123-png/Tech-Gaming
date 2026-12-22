@@ -7,6 +7,7 @@ import {
   fieldErrorsFrom,
   instagramSchema,
   kickSchema,
+  onboardingSchema,
   passwordSchema,
   ignSchema,
   playerNameSchema,
@@ -101,13 +102,25 @@ describe("date of birth and age rules", () => {
     assert.equal(checkDateOfBirth("not-a-date", TODAY).ok, false);
   });
 
-  it("requires guardian consent for under-18 sign-ups", () => {
-    const minor = signUpSchema.safeParse({ ...validSignUp, date_of_birth: "2012-03-01", guardian_consent: "" });
+  it("requires a guardian email and a guardian tick for under-18 sign-ups", () => {
+    const minor = signUpSchema.safeParse({ ...validSignUp, date_of_birth: "2012-03-01", guardian_consent: "", guardian_email: "" });
     assert.equal(minor.success, false);
     assert.ok(fieldErrorsFrom(minor.error as never).guardian_consent);
-    const minorOk = signUpSchema.safeParse({ ...validSignUp, date_of_birth: "2012-03-01", guardian_consent: "on" });
+    assert.ok(fieldErrorsFrom(minor.error as never).guardian_email);
+
+    // The guardian must be someone else: the applicant's own address is refused.
+    const self = signUpSchema.safeParse({ ...validSignUp, date_of_birth: "2012-03-01", guardian_consent: "on", guardian_email: validSignUp.email });
+    assert.equal(self.success, false);
+    assert.ok(fieldErrorsFrom(self.error as never).guardian_email);
+
+    const malformed = signUpSchema.safeParse({ ...validSignUp, date_of_birth: "2012-03-01", guardian_consent: "on", guardian_email: "not-an-email" });
+    assert.equal(malformed.success, false);
+
+    const minorOk = signUpSchema.safeParse({ ...validSignUp, date_of_birth: "2012-03-01", guardian_consent: "on", guardian_email: "Parent@Example.com " });
     assert.equal(minorOk.success, true);
-    const adult = signUpSchema.safeParse({ ...validSignUp, guardian_consent: "" });
+    if (minorOk.success) assert.equal(minorOk.data.guardian_email, "parent@example.com");
+
+    const adult = signUpSchema.safeParse({ ...validSignUp, guardian_consent: "", guardian_email: "" });
     assert.equal(adult.success, true);
   });
 
@@ -275,5 +288,18 @@ describe("legal readiness (sign-up gate)", () => {
   it("a retired version is never treated as current", () => {
     const r = legalReadiness([row({ status: "retired" }), row({ document_type: "privacy" })]);
     assert.equal(r.ready, false);
+  });
+});
+
+describe("onboarding guardian email", () => {
+  const base = { player_name: "Young Player", date_of_birth: "2012-03-01", accept_terms: "on", acknowledge_privacy: "on", guardian_consent: "on" };
+  it("accepts an empty guardian email (a request may already exist), and a valid one", () => {
+    assert.equal(onboardingSchema.safeParse({ ...base, guardian_email: "" }).success, true);
+    assert.equal(onboardingSchema.safeParse({ ...base, guardian_email: "Parent@Example.com" }).success, true);
+  });
+  it("refuses a malformed guardian email for an applicant under 18", () => {
+    const r = onboardingSchema.safeParse({ ...base, guardian_email: "not-an-email" });
+    assert.equal(r.success, false);
+    assert.ok(fieldErrorsFrom(r.error as never).guardian_email);
   });
 });

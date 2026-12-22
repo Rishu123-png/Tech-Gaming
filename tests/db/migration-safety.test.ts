@@ -66,7 +66,8 @@ describe("ownership and security settings are unchanged by CREATE OR REPLACE", (
 
   it("the intended definitions changed, and only those (plus the new indexes)", async () => {
     const pre = await freshDatabase({ database: "tech_gamer_s_pre2", stopBefore: "20261221100934" });
-    const post = await freshDatabase({ database: "tech_gamer_s_post2" });
+    // Pinned to the history before 20261222100000: that migration changes apply_onboarding and handle_new_user on purpose.
+    const post = await freshDatabase({ database: "tech_gamer_s_post2", stopBefore: "20261222100000" });
     clients.push(pre, post);
     const a = byKey((await snapshot(pre)).fns as Record<string, unknown>[], "sig");
     const b = byKey((await snapshot(post)).fns as Record<string, unknown>[], "sig");
@@ -154,7 +155,7 @@ describe("idempotency and ordering", () => {
     // Milestone 4 is the seven files after the earlier security migrations. The client-write revoke for the
     // directory view (20261221105626) follows Milestone 4, then the Milestone 5 admin files, then the Phase 3
     // roles, ownership and role-management files (20261221130000-130200), which are the current tail.
-    const tail = files.slice(-19);
+    const tail = files.slice(-20);
     assert.deepEqual(tail, [
       "20261221101031_milestone_4_registration.sql",
       "20261221101045_registration_lifecycle.sql",
@@ -175,6 +176,7 @@ describe("idempotency and ordering", () => {
       "20261221130000_m5_roles_and_organisers.sql",
       "20261221130100_m5_tournament_ownership.sql",
       "20261221130200_m5_role_management_functions.sql",
+      "20261222100000_guardian_email_confirmation.sql",
     ]);
     // Milestone 4 must come after every earlier security migration it depends on.
     assert.ok(files.indexOf("20261221100954_revoke_legal_guard_execute.sql") < files.indexOf("20261221101031_milestone_4_registration.sql"));

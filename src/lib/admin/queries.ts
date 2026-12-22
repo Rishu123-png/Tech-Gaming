@@ -83,6 +83,7 @@ export interface AdminTournamentRow {
   slug: string;
   game: string;
   format: TournamentFormat;
+  entry_fee_type: string;
   status: TournamentStatus;
   starts_at: string | null;
   ends_at: string | null;
@@ -93,7 +94,7 @@ export interface AdminTournamentRow {
 }
 
 const TOURNAMENT_COLUMNS =
-  "id, title, slug, game, format, status, starts_at, ends_at, registration_deadline, created_at, updated_at, is_demo";
+  "id, title, slug, game, format, entry_fee_type, status, starts_at, ends_at, registration_deadline, created_at, updated_at, is_demo";
 
 export async function listAdminTournaments(f: TournamentFilters): Promise<AdminLoad<{ rows: AdminTournamentRow[]; total: number; pageSize: number }>> {
   return withAdminClient(async (supabase) => {

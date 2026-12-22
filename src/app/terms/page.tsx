@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { PlaceholderPage } from "@/components/ui/PlaceholderPage";
+import { LegalDocument } from "@/components/legal/LegalDocument";
+import { TERMS_MARKDOWN } from "@/content/legal/terms";
 
 export const metadata: Metadata = {
   title: "Terms & Conditions",
@@ -7,11 +8,11 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <PlaceholderPage
+    <LegalDocument
       eyebrow="Legal"
       title="Terms & conditions"
-      description="The terms governing use of the TECH GAMER platform and participation in tournaments."
-      note="Final terms have not been published yet. This placeholder is not legal text and must be replaced before launch."
+      source={TERMS_MARKDOWN}
+      statusNote="Owner-supplied draft. Account creation opens only after this version is formally published on the platform. Until then, no one can accept these Terms through sign-up."
     />
   );
 }
